@@ -31,7 +31,9 @@ Each `run` starts fresh at frame 0. To continue a route, replay the full schedul
 
 Use a `state` path such as `player.x` on the bound update object, or `__main__.player.x` for a script global. Paths support attributes and indexing. Put comparisons in `until`. Use a small `screen_grid` region for exact palette indices and `screen_image` for the player's view. Inspect a short `video` or several frames for movement and transitions. `diff_frames` gives the changed pixels between two saved PNGs.
 
-A single inline PNG can use the server's temporary path. For multiple frames in one `screen_image` request, use `frames` and an absolute `output_pattern` ending in `.png` with a literal `{frame}`. The server embeds up to 12 PNGs per call. See `pyxel://run-snapshots-schema` for ranges and recording options.
+A single inline PNG can use the server's temporary path. For multiple frames in one `screen_image` request, use `frames` and an absolute `output_pattern` ending in `.png` with a literal `{frame}`. The server embeds up to 12 PNGs per call. Use `scale: 1` for native pixels. To check a local repaint or ambient loop, pass those fixed-camera PNGs to the [scene review](terrain.md#scroll-or-animate-the-scenery) with the regions allowed to move. See `pyxel://run-snapshots-schema` for ranges and recording options.
+
+For an animation transition, capture the actor position and action state alongside the screen just before contact, on contact and on recovery. Replay with the same starting state and input after the edit. Use the screen to check the attachment and effect timing, and the state to check when the game applied the action. To review cadence, capture a `video` snapshot from `start_frame` (inclusive) to `end_frame` (exclusive) and set its playback `fps` to the game's update rate. A held pose then takes the same time on screen as it does in play.
 
 ## Diagnose an unexpected result
 

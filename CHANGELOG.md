@@ -1,5 +1,13 @@
 # Change Log
 
+## 1.6.2
+
+- Add guides for choosing an art source, sprites and action sets, and backgrounds and tilemaps
+- Bundle a Pillow-based PNG review tool for animation cells, palette and transparency, 8×8 tile patches, and local scene changes
+- Add a 16×16 handbell example with an editable bitmap sheet, and a 144×88 station scene that places it beside generated scenery
+- Document importing transparent PNGs into image banks, saving a custom palette beside its resource, and drawing each tile orientation
+- Check timed actions from the player's input to the effect and its sound, and review gameplay frames before sharing a clip
+
 ## 1.6.1
 
 - Use Pyxel's standard 16 colors by default for new artwork and review small sprites and scenery at their in-game size

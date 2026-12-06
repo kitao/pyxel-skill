@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest skills-ref uv "mcp>=2,<3"
+      - run: pip install pytest "Pillow>=10" skills-ref uv "mcp>=2,<3"
       - run: pytest -q
       - name: Validate against the Agent Skills specification
         run: |

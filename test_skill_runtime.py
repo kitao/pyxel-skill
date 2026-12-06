@@ -293,6 +293,93 @@ def test_documented_tile_selection_matches_its_source_art(server_parameters, exa
     _run(server_parameters, exercise)
 
 
+def test_bundled_platformer_art_review(server_parameters, tmp_path):
+    async def exercise(session):
+        directory = (await _platformer(session)).parent
+        resource = directory / "assets" / "platformer.pyxres"
+        source = tmp_path / "player.png"
+        review = tmp_path / "player-review.png"
+        _, strip = await _call(session, "read_image", {
+            "script": str(resource), "image": 0, "x": 0, "y": 16, "w": 24, "h": 8,
+            "render_path": str(source),
+        })
+        assert Path(strip["rendered"]) == source
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "review_art.py"), "sprites", str(source),
+             "--size", "8", "8", "--frames", "0", "1", "--loop", "--colkey", "2",
+             "--output", str(review)],
+            capture_output=True, text=True, timeout=15,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert review.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+    _run(server_parameters, exercise)
+
+
+def test_documented_png_import_preserves_holes_and_black_ink(server_parameters, tmp_path):
+    from PIL import Image
+
+    # The transparent source pixel stores the same black RGB as visible ink.
+    png = Image.new("RGBA", (2, 1), (0, 0, 0, 0))
+    png.putpixel((1, 0), (0, 0, 0, 255))
+    png.save(tmp_path / "actor.png")
+    guide = (ROOT / "references" / "pyxel.md").read_text()
+    recipe = next(code for code in re.findall(r"```python\n(.+?)\n```", guide, re.DOTALL)
+                  if 'packed.save("actor-for-bank.png")' in code)
+    subprocess.run([sys.executable, "-c", recipe], cwd=tmp_path, check=True, timeout=15)
+
+    script = tmp_path / "import_game.py"
+    script.write_text(
+        "from pathlib import Path\n"
+        "import pyxel\n"
+        "pyxel.init(4, 1)\n"
+        "bank = pyxel.images[0]\n"
+        "bank.load(0, 0, str(Path(__file__).with_name('actor.png')))\n"
+        "bank.load(2, 0, str(Path(__file__).with_name('actor-for-bank.png')))\n"
+        "def draw():\n"
+        "    pyxel.cls(5)\n"
+        "    pyxel.blt(0, 0, 0, 0, 0, 4, 1, 2)\n"
+        "pyxel.run(lambda: None, draw)\n"
+    )
+
+    async def exercise(session):
+        _, run = await _call(session, "run", {
+            "script": str(script), "frames": 1,
+            "snapshots": [{"kind": "screen_grid", "frame": "end", "bbox": [0, 0, 4, 1]}],
+        })
+        assert run["exit_status"] == "ok"
+        assert run["snapshots"][0]["grid"] == [[0, 0, 5, 0]]
+
+    _run(server_parameters, exercise)
+
+
+def test_handbell_can_swing_again_in_the_opposite_direction(server_parameters):
+    async def exercise(session):
+        frames = [3, 4, 5, 6, 13, 19, 20, 21, 22, 28]
+        _, run = await _call(session, "run", {
+            "script": str(ROOT / "examples" / "handbell.py"), "frames": 29,
+            "inputs": [
+                {"frame": 0, "buttons": ["KEY_SPACE"]},
+                {"frame": 15, "buttons": ["KEY_LEFT"]},
+                {"frame": 16, "buttons": ["KEY_SPACE"]},
+            ],
+            "snapshots": [
+                {"kind": "screen_grid", "frames": frames, "bbox": [13, 8, 22, 1]},
+                {"kind": "state", "frame": "end", "attrs": ["tick", "facing"]},
+            ],
+        })
+        assert run["exit_status"] == "ok"
+        grids = {s["frame"]: s["grid"][0] for s in run["snapshots"] if s["kind"] == "screen_grid"}
+        for frame in frames:
+            assert (grids[frame][0] == 10) == (frame in (20, 21))
+            assert (grids[frame][-1] == 10) == (frame in (4, 5))
+        state = next(s for s in run["snapshots"] if s["kind"] == "state")
+        assert not state["warnings"]
+        assert state["values"] == {"tick": None, "facing": -1}
+
+    _run(server_parameters, exercise)
+
+
 def test_script_audio_tracker_fields(server_parameters, tmp_path):
     async def exercise(session):
         output = tmp_path / "sound.wav"

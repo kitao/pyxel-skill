@@ -4,7 +4,7 @@
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-spec_compliant-blue)](https://agentskills.io/specification)
 [![License](https://img.shields.io/github/license/kitao/pyxel-skill)](LICENSE)
 
-An [Agent Skill](https://agentskills.io) for making and playtesting [Pyxel](https://kitao.dev/pyxel/) games in Python, from 2D sprites and tilemaps to Pyxel Cube scenes. It uses [pyxel-mcp](https://github.com/kitao/pyxel-mcp) to look up the installed API, play a game with scheduled input, inspect its frames, or read artwork and sound directly from a resource file.
+An [Agent Skill](https://agentskills.io) for making and playtesting [Pyxel](https://kitao.dev/pyxel/) games in Python, from animated sprites, backgrounds and tilemaps to Pyxel Cube scenes. It uses [pyxel-mcp](https://github.com/kitao/pyxel-mcp) to look up the installed API, play a game with scheduled input, inspect its frames, or read artwork and sound directly from a resource file. For 2D artwork it also includes a PNG review tool for comparing animation cells, checking palette and transparency, assembling 8×8 tiles into a test patch, and spotting changes outside an edited or animated part of a scene.
 
 ## Install
 
@@ -56,19 +56,22 @@ uvx --refresh-package pyxel-mcp --refresh-package pyxel --from 'pyxel-mcp>=1.5.0
 ## Try it
 
 - “Build a Pyxel game where I collect falling stars. Make the stars readable against the night sky and show me a frame from a catch.”
+- “Draw a four-pose walk for my 16×16 courier, then check the feet while crossing the cobblestones.”
 - “When I scroll, my score disappears. Reproduce it, fix it, and check the HUD while I'm moving.”
 - “Show me eight tiles starting at (0, 17) in tilemap 0 of the bundled platformer. Which image bank do they use?”
 
-The [skill](SKILL.md) links to guides for [game design](references/design.md), [2D graphics and sound](references/pyxel.md), [Cube](references/cube.md), and [playtesting](references/playtesting.md). The playtesting example works with the platformer included in Pyxel.
+To see a complete 16×16 action, run `python examples/handbell.py` in a checkout with Pyxel installed. Press Space to swing and use Left or Right to turn. The [example](examples/handbell.py) draws four poses from the same origin and plays the bell on the strike. Its [editable sheet](examples/handbell.txt) uses index 2 for transparency and index 0 for the visible black outline.
+
+The [skill](SKILL.md) links to guides for [choosing and preparing artwork](references/artwork.md), [game design](references/design.md), [sprites and action sets](references/sprites.md), [backgrounds and tilemaps](references/terrain.md), [2D graphics and sound](references/pyxel.md), [Cube](references/cube.md), and [playtesting](references/playtesting.md). The playtesting example works with the platformer included in Pyxel.
 
 ## Development
 
 ```bash
-pip install pytest skills-ref uv 'mcp>=2,<3'
+pip install pytest 'Pillow>=10' skills-ref uv 'mcp>=2,<3'
 pytest -q
 ```
 
-The integration tests need network access. They start the bundled server in an isolated uv tool directory containing an older installation and exercise the documented requests against published packages. To run only the distribution checks, use `pytest -q test_skill_content.py`.
+The integration tests need network access. They start the bundled server in an isolated uv tool directory containing an older installation and exercise the documented requests against published packages. For the distribution and PNG review checks alone, use `pytest -q test_skill_content.py test_art_review.py`.
 
 Run `agentskills validate /path/to/skills/pyxel` on an installation named `pyxel`, and `claude plugin validate .` for the plugin manifest.
 
@@ -76,6 +79,7 @@ Run `agentskills validate /path/to/skills/pyxel` on an installation named `pyxel
 
 | pyxel-skill | pyxel-mcp | Pyxel | Python |
 |---|---|---|---|
+| 1.6.2 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |
 | 1.6.1 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |
 | 1.6.0 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |
 | 1.5.0 | >= 1.4.0 | >= 3.0.1 | >= 3.11 |
@@ -86,6 +90,8 @@ Run `agentskills validate /path/to/skills/pyxel` on an installation named `pyxel
 | 1.3.0 | >= 1.2.0 | >= 2.9.6 | >= 3.11 |
 
 See the [migration notes](references/pyxel.md#older-projects-and-distribution) before upgrading a Pyxel 2 project. See [CHANGELOG.md](CHANGELOG.md) for the skill's version history.
+
+The 2D art workflows draw on [Agent Sprite Forge](https://github.com/0x0funky/agent-sprite-forge/tree/v0.7.0), adapted for Pyxel image banks, palette indices and tilemaps.
 
 ## License
 
