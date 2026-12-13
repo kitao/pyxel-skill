@@ -4,6 +4,12 @@
 
 For a fixed view, draw a whole-screen backdrop when that gives a landmark or a stretch of scenery its natural shape. Use 8×8 cells for ground the level reuses or edits. Split a prop or a layer out when it moves, can change, or must pass in front of the player. A single screen can use all three.
 
+![Star Bell at 144×88 with a gold star falling between the cabin and lamp](../assets/star-bell.png)
+
+In [Star Bell](../examples/star_bell.py) the [winter backdrop](../examples/winter.txt) uses small, tightly grouped lights in the distant village and longer runs of snow on the near branches. The roof, window and lamp frame the two lanes. Follow the star from dark sky across the ridge into the quieter blue around the actor. At the mark, one pixel of blue separates the star from each white arrow. If the gap disappears, the three shapes read as a single bar.
+
+For another scene, trace the paths of the smallest moving objects first. Move a competing highlight, compress the contrast of a distant layer or interrupt a line that touches the character's face. Keep recognizable shapes at the edges of the view. Check where they cross the action as the camera moves.
+
 Block in the largest shapes in a few palette colors. At 1×, what identifies this particular place before the small details go in? In a side view, overlap silhouettes and use the available light and dark colors to separate near and far forms. In an overhead view, compose the open floor and the masses around it together. Give a memorable feature room to stand out. Put smaller marks where they describe the material, its construction or what has happened there.
 
 For a painted or generated backdrop, frame the reference to the game's viewport and place the character at its final height on the proposed ground line. Crop and reduce one representative view using the project palette. Compare it with the reference at game size. If the far ridge merges into the roof or a doorway fills in, adjust those color groups on the final grid before preparing adjacent views. The [cable-car stop](design.md#draw-for-decisions) shows one such repair. Keep a copy of the original painting for later crops.

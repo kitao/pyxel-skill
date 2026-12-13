@@ -4,7 +4,7 @@
 
 Start at the size and camera angle the player will see. Place an item on the floor where it drops and beside the other items that occupy that space. For an 8×8 key, see whether the bow, shaft and tooth distinguish it from a potion before adding another shade. Line up characters at their actual blit origins to judge their relative scale.
 
-Match the edge treatment in the [game's reference frame](artwork.md#establish-the-look-in-one-gameplay-frame). If the reference calls for a closed outline, follow the whole silhouette on a contrasting ground in each pose, including the face, held items and feet. At integer zoom look for exposed fill, heavy corners and joins. At 1× follow the line again where it crosses the actual ground. Ink that matches the floor can disappear for an entire stretch. For selective outlines, use the reference's light direction and edge treatment to decide where a line starts and ends.
+Match the edge treatment in the [game's reference frame](artwork.md#establish-the-look-in-one-gameplay-frame). For a closed outline, [follow the whole silhouette](artwork.md#finish-the-pixels) on a contrasting ground in each pose, including the face, held items and feet. Check the inside of a bent elbow and the gap between legs as closely as the outside. At 1× follow the line again where it crosses the actual ground. Ink that matches the floor can disappear for an entire stretch. For selective outlines, use the reference's light direction and edge treatment to decide where a line starts and ends.
 
 Keep one reference pose for each character. Pick a point the game positions, such as the ground point between the boots, and preserve it across directions and actions. Leave room for a raised wing or a tool at full extension. Trimming each frame to its visible pixels can pin a jumping character to the floor or enlarge a crouch. Reuse stable groups such as the face and jacket. After mirroring a pose, check the item hand, asymmetric emblems and light direction.
 
@@ -42,6 +42,8 @@ For action footage or an existing long animation, select poses for the cue, cont
 
 The [handbell example](../examples/handbell.py) puts these pieces together with the standard palette. Run it with Pyxel, press Space to swing, and use Left or Right to turn. The [source sheet](../examples/handbell.txt) is a plain bitmap with four 16×16 poses side by side. Each hex digit is one palette index. The face and body keep their positions as the arm and bell move. The windup holds for four updates and the strike for three. The update starts the sound once, on the first strike update, while the draw callback keeps the strike pose visible. Try lengthening the windup: the pose, cue and sound follow the same timing change.
 
+[Star Bell](../examples/star_bell.py) reuses the sheet and timings in a game. Compare a ring that catches the star with one that misses. The same strike pose can accompany either outcome. Attach the sparks and reward sound to the successful catch so a missed swing cannot suggest a score.
+
 ## Inspect the sheet and the scene
 
 Review native-size source art or an [exported image bank](pyxel.md#review-an-exported-atlas) with the bundled tool. Number the cells from zero across each row. For the handbell, export image 0 at `x=0, y=0, w=64, h=16` as `bell.png`. List the poses through the return to idle, using the same colkey as the game.
@@ -52,7 +54,22 @@ python "<skill-dir>/scripts/review_art.py" sprites bell.png --size 16 16 --frame
 
 Read the 1× silhouettes first: dark ink can vanish on the dark row and pale ink on the light one. Compare against what appears behind the actor in play with `--background behind.png`, an opaque crop the size of one cell: the floor in a top-down view, the wall or sky in a side view. The Changes row marks new pixels in green, cleared pixels in pink and recolored pixels in yellow. With `--loop`, it also compares the last pose to the first. Changes in the hand are expected during a swing. Unexpected changes in the face are a reason to inspect the source cells.
 
-Use `--outer-ink` when the artwork calls for a closed, single-color outside stroke. It checks the exposed exterior pixels in each selected cell. Inspect enclosed holes, apparent stroke width and visibility against the game floor by eye.
+Use `--outer-ink` for a closed, single-color outside stroke. Try this on the [three bells](artwork.md#finish-the-pixels) from the skill directory.
+
+```sh
+python scripts/review_art.py sprites assets/bell-cells.png --size 20 20 --colkey 2 --outer-ink 0 --zoom 6 --output bells.png
+```
+
+Read the **Outline** row alongside the color view. Coordinates start at the cell's top left.
+
+| Mark | What to look at |
+|---|---|
+| Gray | The outside edge, including the cell boundary. Transparent ground connects horizontally and vertically. Inspect enclosed holes separately. |
+| Pink | Exposed fill where the specified ink was expected. Check the marked pixel and its transparent neighbors for a missing stroke. This fails the check. |
+| Yellow | Ink directly behind the edge, or a solid 2×2 block of exposed ink. The first bell has a second layer starting at (6, 8). Follow the stroke through the corner and remove unplanned weight. |
+| Green | A one-pixel bump or notch between flat stretches, or an abrupt change of step length along a slope. Follow the shape through the marked run. The handbell actor's cap has a deliberate projecting brim. |
+
+Yellow and green flag places to inspect. They leave the exit status unchanged. The step check samples only the outermost profiles from four sides. Trace overlaps, internal lines and short curves yourself. Compare the cleaned edges at 1× and in motion. The two right-hand bells have identical outline maps, yet different highlights and shadows.
 
 To inspect a planted boot, add `--origins` with one drawn world X Y pair per sample. For instance, for poses `0 1 0` sampled at horizontal offsets 0, 2 and 4 px, use `--frames 0 1 0 --origins 0 0 2 0 4 0`. Use actual movement after collision, before camera scrolling, and art facing the sampled direction. The World row compares consecutive samples inside the current cell. Gray ink stayed at the same world pixel. Look for pink and green edges around a foot that should be planted. A swinging foot is supposed to move. When the whole body travels with the actor, export only the lowest rows of each pose, for example `h=4` with `--size 16 4`, so the World row shows the feet alone. To check the wrap, include the first pose again at its position in the next cycle.
 

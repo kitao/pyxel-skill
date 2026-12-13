@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from PIL import Image
 from skills_ref import read_properties
 
 ROOT = Path(__file__).resolve().parent
@@ -63,3 +64,15 @@ def test_marketplace_resolves_to_the_plugin():
     assert (ROOT / entry["source"]).resolve() == ROOT
     if "version" in entry:
         assert entry["version"] == plugin["version"]
+
+
+def test_plugin_icon_preserves_the_pyxel_pixel_grid():
+    plugin = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
+    path = ROOT / plugin["icon"]
+    assert path.stat().st_size < 2_000_000
+    with Image.open(path) as icon:
+        assert icon.format == "PNG" and icon.size == (512, 512)
+        # Pyxel's docs/images/pyxel_icon_64x64.png at 8×, including transparency.
+        pixels = icon.convert("RGBA")
+        native = pixels.resize((64, 64), Image.Resampling.NEAREST)
+        assert native.resize(icon.size, Image.Resampling.NEAREST).tobytes() == pixels.tobytes()

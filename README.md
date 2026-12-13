@@ -4,7 +4,11 @@
 [![Agent Skills](https://img.shields.io/badge/Agent_Skills-spec_compliant-blue)](https://agentskills.io/specification)
 [![License](https://img.shields.io/github/license/kitao/pyxel-skill)](LICENSE)
 
-An [Agent Skill](https://agentskills.io) for making and playtesting [Pyxel](https://kitao.dev/pyxel/) games in Python, from animated sprites, backgrounds and tilemaps to Pyxel Cube scenes. It uses [pyxel-mcp](https://github.com/kitao/pyxel-mcp) to look up the installed API, play a game with scheduled input, inspect its frames, or read artwork and sound directly from a resource file. For 2D artwork it also includes a PNG review tool for comparing animation cells, checking palette and transparency, assembling 8×8 tiles into a test patch, and spotting changes outside an edited or animated part of a scene.
+An [Agent Skill](https://agentskills.io) for making and playtesting [Pyxel](https://kitao.dev/pyxel/) games in Python, from animated sprites and tilemaps to Pyxel Cube scenes. With [pyxel-mcp](https://github.com/kitao/pyxel-mcp), an agent can try a move, see what happened before the screen changed and play the same move again after a fix.
+
+![Star Bell gameplay. Three timed swings catch falling stars on alternating sides.](assets/star-bell.gif)
+
+In [Star Bell](examples/star_bell.py), the bell takes four frames to swing. The arrows show where the star should be when you press. The [playtesting guide](references/playtesting.md#compare-nearby-attempts) follows the press through the swing, the score change and a retry.
 
 ## Install
 
@@ -36,13 +40,13 @@ git clone https://github.com/kitao/pyxel-skill.git "${CODEX_HOME:-$HOME/.codex}/
 If your client already lists the bundled `pyxel` server, use that registration. Otherwise register the following stdio command with your client.
 
 ```bash
-uvx --from 'pyxel-mcp>=1.5.0' pyxel-mcp
+uvx --from 'pyxel-mcp>=1.7.0' pyxel-mcp
 ```
 
 For Codex CLI, the registration command is:
 
 ```bash
-codex mcp add pyxel -- uvx --from 'pyxel-mcp>=1.5.0' pyxel-mcp
+codex mcp add pyxel -- uvx --from 'pyxel-mcp>=1.7.0' pyxel-mcp
 ```
 
 Append `install` to the server command to print configuration examples for other clients. Keep the version requirement in the command you register. Restart your client and call `pyxel_info`. The server needs Python 3.11+ and installs Pyxel as a dependency. The Python environment you use to launch your game is separate.
@@ -50,7 +54,7 @@ Append `install` to the server command to print configuration examples for other
 If the installed versions are too old, update the plugin or existing server registration, refresh the packages, and restart the client.
 
 ```bash
-uvx --refresh-package pyxel-mcp --refresh-package pyxel --from 'pyxel-mcp>=1.5.0' pyxel-mcp install
+uvx --refresh-package pyxel-mcp --refresh-package pyxel --from 'pyxel-mcp>=1.7.0' pyxel-mcp install
 ```
 
 ## Try it
@@ -60,9 +64,11 @@ uvx --refresh-package pyxel-mcp --refresh-package pyxel --from 'pyxel-mcp>=1.5.0
 - “When I scroll, my score disappears. Reproduce it, fix it, and check the HUD while I'm moving.”
 - “Show me eight tiles starting at (0, 17) in tilemap 0 of the bundled platformer. Which image bank do they use?”
 
+Try `python examples/star_bell.py` with Pyxel installed. Press the indicated arrow key when the falling star reaches the mark. Catch three stars and press R to retry. The recent-frame and line-trace examples use pyxel-mcp 1.7.0 or later.
+
 To see a complete 16×16 action, run `python examples/handbell.py` in a checkout with Pyxel installed. Press Space to swing and use Left or Right to turn. The [example](examples/handbell.py) draws four poses from the same origin and plays the bell on the strike. Its [editable sheet](examples/handbell.txt) uses index 2 for transparency and index 0 for the visible black outline.
 
-The [skill](SKILL.md) links to guides for [choosing and preparing artwork](references/artwork.md), [game design](references/design.md), [sprites and action sets](references/sprites.md), [backgrounds and tilemaps](references/terrain.md), [2D graphics and sound](references/pyxel.md), [Cube](references/cube.md), and [playtesting](references/playtesting.md). The playtesting example works with the platformer included in Pyxel.
+The [skill](SKILL.md) links to guides for [choosing and preparing artwork](references/artwork.md), [game design](references/design.md), [sprites and action sets](references/sprites.md), [backgrounds and tilemaps](references/terrain.md), [2D graphics and sound](references/pyxel.md), [Cube](references/cube.md), and [playtesting](references/playtesting.md). The [PNG review tool](scripts/review_art.py) compares animation cells, checks palette and transparency, assembles 8×8 tiles into a test patch and spots unexpected changes around a moving sprite.
 
 ## Development
 
@@ -79,6 +85,7 @@ Run `agentskills validate /path/to/skills/pyxel` on an installation named `pyxel
 
 | pyxel-skill | pyxel-mcp | Pyxel | Python |
 |---|---|---|---|
+| 1.7.0 | >= 1.7.0 | >= 3.0.3 | >= 3.11 |
 | 1.6.2 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |
 | 1.6.1 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |
 | 1.6.0 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |

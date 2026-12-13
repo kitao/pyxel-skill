@@ -1,5 +1,16 @@
 # Change Log
 
+## 1.7.0
+
+- Compare silhouette, line weight, lighting and material at native size with a three-stage pixel art study
+- Mark exposed fill, possible double lines and irregular steps in the sprite review, and refine all four handbell poses
+- Use pyxel-mcp 1.7.0+ to inspect the lead-up to an event and trace values before a script line runs
+- Add Star Bell, a playable timing example with an editable sprite sheet, sound cues, feedback for missed presses and a retry
+- Include the official Pyxel icon in the Claude Code plugin
+- Compare nearby inputs and verify action recovery, score changes and resets in play
+- Clarify how to inspect computed Cube transforms and distinguish audio triggers from playback
+- Check indexed and 16-bit PNG transparency, locate the first affected pixel within a cell and preserve previous reviews on save errors
+
 ## 1.6.2
 
 - Add guides for choosing an art source, sprites and action sets, and backgrounds and tilemaps

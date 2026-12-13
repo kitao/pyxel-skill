@@ -6,6 +6,19 @@ In an existing game, start from a frame and assets that already represent its in
 
 Try a proposed style change on the affected group together. When comparing inks, keep the shapes, placement and ground fixed. At 1×, is the smallest important feature visible where it is used, and do related objects still look like a set? If the problem follows a patch of terrain, inspect its texture and contrast before changing the cast. An integer enlargement helps locate the source pixels to edit. Render the edit in the same view and judge it again before using it as a finished example. If you could only verify palette indices or resource loading, report those results and leave visual quality unassessed.
 
+## Finish the pixels
+
+![Three versions of a bell, each at 1× and 7×, from uneven ink to a shaped brass surface](../assets/bell-study.png)
+
+Look at the small row first. The left bell has an extra stripe of ink and a bump. The center bell has a clean edge but little sense of volume. The right bell keeps the center silhouette pixel for pixel. A small bright reflection high on the left, a darker turn on the right and a thin glint across the lip give the brass a different surface from the soft bow. Try the [outline review](sprites.md#inspect-the-sheet-and-the-scene) on the three cells.
+
+1. **Read the silhouette.** Temporarily view the subject as a single flat shape. Check weight over the supporting foot, head-to-body proportions, the direction of the action and the spaces between parts. A hand just grazing a cheek or a handle merging with a sleeve can change the pose. Try moving the joint or opening a pixel of space. Restore the colors and compare at 1×.
+2. **Place the contour.** For a clean outlined style, follow a one-pixel path around the form. On a 45° slope, neighboring ink pixels can meet corner to corner. Filling each elbow makes a second staircase. On a shallow straight slope, distribute runs evenly, such as 2, 2, 2, 2 pixels per rise. On a curve, let runs shorten toward the turn, for example 4, 3, 2, 1, then check the other axis. Revisit sudden reversals, flat spots and thick corners. Keep a heavier shadow or an open sunlit edge where the design calls for it.
+3. **Group the colors.** Choose the light direction. Draw the large shadow as a shape that describes the volume. A border of successively lighter colors following every edge tends to flatten the form. Bend highlights around metal, keep fabric highlights broader and quieter, and check where one part casts shade on another. Remove isolated dots, then put back the ones that carry information, such as a pupil or glint. Try shading adjacent materials with a shared shadow before adding another color.
+4. **Test the smallest change.** Compare two versions at the same origin, against the same ground. If the stronger silhouette loses the grip, keep the grip and redraw the overlap. Watch for a highlight that crawls, a face that changes size or a stray pixel that flashes for one pose. Check the repaired frame, both neighbors and the loop at game speed. Recheck the entire scene after fixing the detail.
+
+For scaled or generated sources, inspect the native grid after conversion. Rebuild uneven blocks and soft fringes on that grid. Keep any hand-placed transition shade inside the silhouette unless the intended background is fixed. A shade blended for one ground can leave a halo on another.
+
 ## Choose an art source
 
 Check the client's available tools and any art workflow already configured in the project. An image generator can be built in or reached through a configured CLI or connector. Confirm it supports the requested operation, such as editing an existing picture. Try one representative asset and inspect the file it actually returns before making a batch. If a route is unavailable, reuse the same reference with another available, authorized route.

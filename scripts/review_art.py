@@ -5,7 +5,11 @@
 """Inspect a native-pixel PNG before import or a region exported by read_image."""
 
 import argparse
+import os
 from pathlib import Path
+import stat
+import struct
+from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont
 
@@ -19,23 +23,156 @@ INK = (36, 36, 36)
 
 
 def read_palette(path):
-    colors = path.read_text().split() if path else DEFAULT_COLORS
-    if not colors or any(len(color) != 6 for color in colors):
-        raise ValueError("expected six hex digits per palette entry")
-    return [ImageColor.getrgb("#" + color) for color in colors]
+    lines = DEFAULT_COLORS
+    if path is not None:
+        # Pyxel splits on LF; CRLF and surrounding whitespace are also accepted.
+        with path.open(encoding="utf-8", newline="\n") as palette_file:
+            lines = palette_file.readlines()
+    colors = []
+    for line_number, line in enumerate(lines, start=1):
+        # Python strips these four separators as whitespace; Pyxel's Rust parser keeps them.
+        if any(separator in line for separator in "\x1c\x1d\x1e\x1f"):
+            raise ValueError(f"unexpected control character on palette line {line_number}")
+        color = line.strip()
+        if not color:
+            continue
+        if len(color) != 6 or any(c not in "0123456789abcdefABCDEF" for c in color):
+            raise ValueError(f"expected one RRGGBB color on line {line_number}")
+        if len(colors) == 256:
+            raise ValueError(f"palette exceeds the 256 drawable colors on line {line_number}")
+        colors.append(ImageColor.getrgb("#" + color))
+    if not colors:
+        raise ValueError("expected at least one palette entry")
+    return colors
 
 
-def read_png(path):
-    with Image.open(path) as src:
-        if src.format != "PNG" or src.is_animated:
+def read_16bit_png(stream, src, raw_mode, transparency):
+    if raw_mode in ("RGB;16B", "RGBA;16B"):
+        # Pillow exposes one byte per channel. Read the other byte using its
+        # opposite-endian raw decoder with the same PNG filters and interlacing.
+        mode = src.mode
+        high = src.tobytes()
+        with Image.open(stream) as lower:
+            codec, region, offset, _ = lower.tile[0]
+            lower.tile = [(codec, region, offset, mode + ";16L")]
+            low = lower.tobytes()
+    else:
+        if raw_mode == "LA;16B":
+            # Each gray/alpha pixel is four bytes. Keep all four before scaling.
+            codec, region, offset, _ = src.tile[0]
+            src.tile = [(codec, region, offset, "RGBA")]
+            raw = src.tobytes()
+            mode = "LA"
+        else:
+            raw = src.tobytes("raw", "I;16B")
+            mode = "L"
+        high, low = raw[::2], raw[1::2]
+
+    # Pyxel rounds 16-bit samples to the nearest 8-bit channel value.
+    pixels = bytes((h * 256 + l + 128) // 257 for h, l in zip(high, low))
+    image = Image.frombytes(mode, src.size, pixels)
+    if mode in ("LA", "RGBA"):
+        # Reserve 0 and 255 for truly transparent and truly opaque source pixels.
+        alpha = bytearray(image.getchannel("A").tobytes())
+        for i, offset in enumerate(range(len(mode) - 1, len(low), len(mode))):
+            sample = high[offset] * 256 + low[offset]
+            if 0 < sample < 65535:
+                alpha[i] = max(1, min(254, alpha[i]))
+        image.putalpha(Image.frombytes("L", src.size, bytes(alpha)))
+    elif transparency is not None:
+        key = transparency if mode == "RGB" else (transparency,)
+        upper_key = bytes(value >> 8 for value in key)
+        lower_key = bytes(value & 255 for value in key)
+        channels = len(key)
+        alpha = bytes(
+            0 if high[i:i + channels] == upper_key and low[i:i + channels] == lower_key else 255
+            for i in range(0, len(high), channels)
+        )
+        image.putalpha(Image.frombytes("L", src.size, alpha))
+    return image
+
+
+def png_transparency(stream, mode, raw_mode):
+    # Text chunks share Pillow's info dictionary with tRNS. Only the tRNS
+    # chunk before the first IDAT defines transparency, in original sample units.
+    stream.seek(8)
+    while header := stream.read(8):
+        if len(header) != 8:
+            break
+        length, kind = struct.unpack(">I4s", header)
+        if kind in (b"IDAT", b"IEND"):
+            return None
+        if kind != b"tRNS":
+            stream.seek(length + 4, 1)
+            continue
+        if mode == "P" and 0 < length <= 256:
+            table = stream.read(length)
+            if len(table) == length:
+                return table if min(table) < 255 else None
+        elif mode == "RGB" and length == 6:
+            data = stream.read(6)
+            if len(data) == 6:
+                return struct.unpack(">3H", data)
+        elif mode in ("1", "L", "I", "I;16") and length == 2:
+            data = stream.read(2)
+            if len(data) == 2:
+                sample = int.from_bytes(data, "big")
+                return sample * {"1": 255, "L;2": 85, "L;4": 17}.get(raw_mode, 1)
+        break
+    raise ValueError("invalid PNG transparency or chunk header")
+
+
+def read_image(path, *, single_png=False):
+    with path.open("rb") as stream, Image.open(stream) as src:
+        if single_png and (src.format != "PNG" or src.is_animated):
             raise ValueError(f"{path.name}: expected a single-frame PNG")
-        return src.copy()
+        if src.format != "PNG":
+            return src.copy(), "transparency" in src.info
+        raw_mode = src.tile[0][3] if src.tile else None
+        position = stream.tell()
+        transparency = png_transparency(stream, src.mode, raw_mode)
+        stream.seek(position)
+        if raw_mode in ("I;16B", "LA;16B", "RGB;16B", "RGBA;16B"):
+            return read_16bit_png(stream, src, raw_mode, transparency), transparency is not None
+        image = src.copy()
+        image.info.pop("transparency", None)
+        if transparency is not None:
+            image.info["transparency"] = transparency
+        return image, transparency is not None
+
+
+def save_png(image, path, *, inputs):
+    if path.suffix.lower() != ".png":
+        raise ValueError("output must be a PNG")
+    destination = Path(os.path.realpath(path))
+    try:
+        previous = destination.stat()
+    except FileNotFoundError:
+        previous = None
+    if previous is not None:
+        for source in inputs:
+            if source is not None and os.path.samestat(previous, source.stat()):
+                raise ValueError("choose an output separate from the source files")
+        if not stat.S_ISREG(previous.st_mode):
+            raise ValueError("output must be a regular PNG file")
+        # Replacing a file must still honor its write permissions.
+        os.close(os.open(destination, os.O_WRONLY))
+    # Stage on the same filesystem. A failed encode or write leaves the last
+    # complete review intact, including when path is a symlink to that review.
+    with TemporaryDirectory(prefix=".pyxel-review-", dir=destination.parent) as directory:
+        staged = Path(directory) / "output.png"
+        image.save(staged)
+        if previous is not None:
+            staged.chmod(stat.S_IMODE(previous.st_mode))
+        staged.replace(destination)
 
 
 def read_atlas(args):
     palette = read_palette(args.palette)
-    atlas = read_png(args.source)
-
+    atlas, declared_transparency = read_image(args.source, single_png=True)
+    w, h = args.size
+    if min(w, h) < 1 or atlas.width % w or atlas.height % h:
+        raise ValueError("the atlas must contain whole cells of the specified size")
     # A PNG palette can be reordered by an image editor. Trust indices only when
     # the used entries agree with the project palette.
     rgb_table = atlas.getpalette("RGB") if atlas.mode == "P" else None
@@ -45,10 +182,10 @@ def read_atlas(args):
     )
     if not indexed:
         atlas = atlas.convert("RGBA")
-    w, h = args.size
-    if min(w, h) < 1 or atlas.width % w or atlas.height % h:
-        raise ValueError("the atlas must contain whole cells of the specified size")
-    return atlas, palette
+    has_alpha_mask = args.colkey is not None and (
+        declared_transparency or atlas.convert("RGBA").getchannel("A").getextrema()[0] < 255
+    )
+    return atlas, palette, has_alpha_mask
 
 
 def palette_value(atlas, palette, index, role):
@@ -77,14 +214,14 @@ def cell_images(atlas, size, ids):
     return cells
 
 
-def prepare_cells(atlas, size, ids, palette, colkey, outer_ink=None):
+def prepare_cells(atlas, size, ids, palette, colkey, has_alpha_mask, outer_ink=None):
     if outer_ink is not None and outer_ink == colkey:
         raise ValueError("--outer-ink must differ from --colkey")
     key = palette_value(atlas, palette, colkey, "colkey")
     ink = palette_value(atlas, palette, outer_ink, "outer ink")
-    has_alpha_mask = key is not None and atlas.convert("RGBA").getchannel("A").getextrema()[0] < 255
     cells = cell_images(atlas, size, ids)
     colors = set(palette)
+    outlines = {}
     valid = True
     for index, source in cells.items():
         cell = source.convert("RGBA")
@@ -95,11 +232,18 @@ def prepare_cells(atlas, size, ids, palette, colkey, outer_ink=None):
             for x in range(cell.width):
                 r, g, b, a = cell.getpixel((x, y))
                 if 0 < a < 255:
+                    if not partial:
+                        first_partial = (x, y)
                     partial += 1
                 if a and (r, g, b) not in colors:
+                    if not outside:
+                        first_outside = (x, y)
+                        outside_color = f"#{r:02x}{g:02x}{b:02x}"
                     outside.add((r, g, b))
                 pixel = source.getpixel((x, y)) if source.mode == "P" else (r, g, b)
                 if has_alpha_mask and a == 255 and pixel == key:
+                    if not collisions:
+                        first_collision = (x, y)
                     collisions += 1
                 if not a or pixel == key:
                     cell.putpixel((x, y), (0, 0, 0, 0))
@@ -107,13 +251,68 @@ def prepare_cells(atlas, size, ids, palette, colkey, outer_ink=None):
         if partial or outside:
             print(f"cell {index}: {partial} partially transparent pixels, "
                   f"{len(outside)} visible colors outside palette")
+            if partial:
+                print(f"  first partially transparent pixel at {first_partial}")
+            if outside:
+                print(f"  first outside color {outside_color} at {first_outside}")
             valid = False
         if collisions:
-            print(f"cell {index}: {collisions} opaque source pixels would disappear with colkey {colkey}")
+            print(f"cell {index}: {collisions} opaque source pixels would disappear with colkey {colkey}, "
+                  f"first at {first_collision}")
             valid = False
         if ink is not None:
-            valid = inspect_outer_ink(index, source, cell, ink) and valid
-    return cells, valid
+            outlines[index], closed = inspect_outer_ink(index, source, cell, ink)
+            valid = valid and closed
+    return cells, valid, outlines
+
+
+def uneven_steps(edge):
+    """Mark locations to inspect, including deliberately pointed tips."""
+    candidates = set()
+    # Read the two visible profiles along each axis. Runs are half-open.
+    for vertical in (False, True):
+        profiles = {}
+        for x, y in edge:
+            along, depth = (y, x) if vertical else (x, y)
+            profiles.setdefault(along, []).append(depth)
+        for side in (min, max):
+            runs = []
+            for u, depths in sorted(profiles.items()):
+                level = side(depths)
+                if runs and runs[-1][1:] == (u, level):
+                    start, _, _ = runs.pop()
+                else:
+                    start = u
+                runs.append((start, u + 1, level))
+            for i, (left, middle, right) in enumerate(zip(runs, runs[1:], runs[2:])):
+                a, b, level = middle
+                if left[1] != a or right[0] != b:
+                    continue  # Transparent gap between separate shapes.
+                if abs(level - left[2]) != 1 or abs(right[2] - level) != 1:
+                    continue  # Don't join widely separated edges.
+                p, q, r = a - left[0], b - a, right[1] - b
+                if left[2] == right[2]:
+                    # A one-pixel notch or bump in a flat stretch.
+                    flag = q == 1 and min(p, r) >= 2
+                else:
+                    # Require a longer slope. Two corners and a straight side
+                    # (a sleeve, for example) aren't enough to judge the pace.
+                    rise = level - left[2]
+                    continues = (
+                        i > 0 and runs[i - 1][1] == left[0] and left[2] - runs[i - 1][2] == rise
+                    ) or (
+                        i + 3 < len(runs) and right[1] == runs[i + 3][0]
+                        and runs[i + 3][2] - right[2] == rise
+                    )
+                    # Comparable flanking runs help distinguish a local hitch
+                    # from a long side flaring out at either end.
+                    flag = (continues and min(p, r) >= 2 and abs(p - r) <= 1
+                            and (q > max(p, r) or q < min(p, r))
+                            and max(abs(p - q), abs(r - q)) >= 2)
+                if flag:
+                    for u in range(a, b):
+                        candidates.add((level, u) if vertical else (u, level))
+    return candidates
 
 
 def inspect_outer_ink(index, source, cell, ink):
@@ -124,26 +323,51 @@ def inspect_outer_ink(index, source, cell, ink):
     ImageDraw.floodfill(mask, (0, 0), 128)
     exterior = mask.load()
     pixels = source if source.mode == "P" else cell.convert("RGB")
-    count = 0
-    missing = []
+    edge = set()
+    ink_pixels = set()
     for y in range(height):
         for x in range(width):
             if exterior[x + 1, y + 1] != 255:
                 continue
+            if pixels.getpixel((x, y)) == ink:
+                ink_pixels.add((x, y))
             neighbors = (exterior[x, y + 1], exterior[x + 2, y + 1],
                          exterior[x + 1, y], exterior[x + 1, y + 2])
             if 128 in neighbors:
-                count += 1
-                if pixels.getpixel((x, y)) != ink:
-                    missing.append((x, y))
-    if not count:
+                edge.add((x, y))
+
+    missing = edge - ink_pixels
+    # Look one step inward. A second ink pixel may be a seam, hair or
+    # deliberate weight. A diagonal meeting only at a corner is fine.
+    weight = set()
+    stroke = edge & ink_pixels
+    for x, y in stroke:
+        for point in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if point in ink_pixels and point not in edge:
+                weight.add(point)
+        # A two-pixel-wide solid projection can be exposed on both sides.
+        square = {(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)}
+        if square <= stroke:
+            weight.update(square)
+    steps = uneven_steps(edge)
+    view = Image.new("RGB", cell.size, INK)
+    for points, color in ((edge, (176, 176, 176)), (steps, (96, 216, 166)),
+                          (weight, (243, 200, 91)), (missing, (245, 123, 139))):
+        for point in points:
+            view.putpixel(point, color)
+
+    def first(points):
+        return min(points, key=lambda p: (p[1], p[0]))
+
+    if not edge:
         print(f"cell {index}: empty silhouette")
-        return False
     if missing:
-        print(f"cell {index}: {len(missing)}/{count} exterior pixels differ from outline ink; "
-              f"first at {missing[0]}")
-        return False
-    return True
+        print(f"cell {index}: {len(missing)}/{len(edge)} exterior pixels differ from outline ink; "
+              f"first at {first(missing)}")
+    for name, points in (("line weight", weight), ("uneven steps", steps)):
+        if points:
+            print(f"Inspect {name} in cell {index} at {first(points)} ({len(points)} marked)")
+    return view, bool(edge) and not missing
 
 
 def changes(before, after, *, show_stationary=False):
@@ -180,7 +404,7 @@ def world_changes(before, after, previous_origin, origin):
     return changes(aligned, after, show_stationary=True)
 
 
-def sprite_sheet(cells, ids, zoom, loop, background, origins):
+def sprite_sheet(cells, ids, zoom, loop, background, origins, outlines):
     w, h = cells[ids[0]].size
     ink_width = max(28, w * zoom)
     if origins:
@@ -189,7 +413,7 @@ def sprite_sheet(cells, ids, zoom, loop, background, origins):
     pitch = ink_width + 8
     large_row = max(12, h * zoom) + 6
     header = 34 if origins else 18
-    row_count = 3
+    row_count = 3 + bool(outlines)
     if background is not None:
         row_count += 1
     if origins:
@@ -209,6 +433,8 @@ def sprite_sheet(cells, ids, zoom, loop, background, origins):
                 ("Light", zoom, light), ("Dark", zoom, dark)]
         if background is not None:
             rows.append(("In scene", zoom, native))
+        if outlines:
+            rows.append(("Outline", zoom, outlines[i]))
         rows.append(("Changes", zoom, changes(prev, cell) if n or loop else None))
         if origins:
             world = world_changes(prev, cell, origins[n - 1], origins[n]) if n else None
@@ -250,14 +476,14 @@ def tile_patch(cells, layout):
     return scene
 
 
-def review_tiles(args, atlas, palette):
+def review_tiles(args, atlas, palette, has_alpha_mask):
     layout = read_layout(args.layout)
     ids = [i for row in layout for i in row]
     for group in args.same_border:
         if len(set(group)) < 2:
             raise ValueError("--same-border needs at least two distinct cell numbers")
         ids.extend(group)
-    cells, valid = prepare_cells(atlas, args.size, ids, palette, args.colkey)
+    cells, valid, _ = prepare_cells(atlas, args.size, ids, palette, args.colkey, has_alpha_mask)
     for first, *others in args.same_border:
         for i in others:
             diff = ImageChops.difference(cells[first], cells[i])
@@ -270,8 +496,8 @@ def review_tiles(args, atlas, palette):
     patch = tile_patch(cells, layout)
     panels = [patch]
     if args.reference:
-        with Image.open(args.reference) as src:
-            ref = src.convert("RGBA")
+        source, _ = read_image(args.reference)
+        ref = source.convert("RGBA")
         if patch.size != ref.size:
             raise ValueError("reference must match the assembled patch at native size")
         # Hidden RGB in a transparent PNG has no effect on a Pyxel blit.
@@ -299,14 +525,16 @@ def review_tiles(args, atlas, palette):
     return page, valid, len(cells)
 
 
-def review_sprites(args, atlas, palette):
+def review_sprites(args, atlas, palette, has_alpha_mask):
     w, h = args.size
     ids = args.frames or list(range((atlas.width // w) * (atlas.height // h)))
-    cells, valid = prepare_cells(atlas, args.size, ids, palette, args.colkey, args.outer_ink)
+    cells, valid, outlines = prepare_cells(
+        atlas, args.size, ids, palette, args.colkey, has_alpha_mask, args.outer_ink
+    )
     background = None
     if args.background:
-        with Image.open(args.background) as src:
-            bg = src.convert("RGBA")
+        source, _ = read_image(args.background)
+        bg = source.convert("RGBA")
         if bg.size != (w, h) or bg.getchannel("A").getextrema() != (255, 255):
             raise ValueError("background must be opaque and the size of one cell")
         background = bg.convert("RGB")
@@ -315,11 +543,12 @@ def review_sprites(args, atlas, palette):
         if len(args.origins) != len(ids) * 2:
             raise ValueError("--origins needs one integer X Y pair per sampled frame")
         origins = list(zip(args.origins[::2], args.origins[1::2]))
-    return sprite_sheet(cells, ids, args.zoom, args.loop, background, origins), valid, len(cells)
+    return sprite_sheet(cells, ids, args.zoom, args.loop, background, origins, outlines), valid, len(cells)
 
 
 def read_screen(path):
-    frame = read_png(path).convert("RGBA")
+    source, _ = read_image(path, single_png=True)
+    frame = source.convert("RGBA")
     if frame.getchannel("A").getextrema() != (255, 255):
         raise ValueError(f"{path.name}: use an opaque game frame")
     return frame.convert("RGB")
@@ -384,7 +613,7 @@ def main():
         p = modes.add_parser(mode)
         p.add_argument("source", type=Path, help="native-resolution reference PNG")
         p.add_argument("--output", type=Path, required=True, help="review PNG")
-        p.add_argument("--palette", type=Path, help="project .pyxpal, one RRGGBB per line")
+        p.add_argument("--palette", type=Path, help="project .pyxpal, up to 256 colors, one RRGGBB per line")
         p.add_argument("--zoom", type=int, default=4 if mode == "sprites" else 1)
         if mode == "scene":
             p.add_argument("--compare", type=Path, nargs="+", required=True, help="opaque frames at the same size")
@@ -396,7 +625,7 @@ def main():
             p.add_argument("--size", type=int, nargs=2, required=True, metavar=("W", "H"))
             p.add_argument("--background", type=Path, help="opaque game PNG crop the size of one cell")
             p.add_argument("--outer-ink", type=int, metavar="INDEX",
-                           help="check a closed, single-color exterior outline against this palette index")
+                           help="check a closed outline against this palette index and mark line weight and steps for review")
             p.add_argument("--frames", nargs="+", type=int, help="cell indices in playback order")
             p.add_argument("--origins", nargs="+", type=int, metavar="PX",
                            help="drawn world origins in pixels: X Y per sampled frame")
@@ -411,23 +640,22 @@ def main():
     try:
         if args.zoom < 1:
             raise ValueError("zoom must be a positive integer")
-        if args.output.suffix.lower() != ".png":
-            raise ValueError("output must be a PNG")
         inputs = (args.source, args.palette, getattr(args, "layout", None),
                   getattr(args, "background", None), getattr(args, "reference", None),
                   *getattr(args, "compare", []))
-        if any(path and path.resolve() == args.output.resolve() for path in inputs):
-            raise ValueError("choose an output separate from the source files")
         if args.mode == "scene":
             page, valid, summary = review_scene(args)
         else:
             review = review_tiles if args.mode == "tiles" else review_sprites
             page, valid, count = review(args, *read_atlas(args))
             summary = f"{count} distinct cells"
-        page.save(args.output)
+        save_png(page, args.output, inputs=inputs)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    print(f"Reviewed {summary}. Wrote {args.output}")
+    outcome = "Checks passed" if valid else "Issues found"
+    if valid and args.mode == "sprites" and args.outer_ink is not None:
+        outcome = "Exterior ink matches. Review line weight and steps in the Outline row"
+    print(f"{outcome}. Reviewed {summary}. Wrote {args.output}")
     return 0 if valid else 1
 
 

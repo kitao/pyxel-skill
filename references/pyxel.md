@@ -19,12 +19,21 @@ An image bank stores a palette index at every pixel. The optional `colkey` tells
 
 Pyxel 3's `Image.load` reads the PNG's RGB values, including those hidden under zero alpha. For binary-alpha artwork, fill transparent pixels with the exact RGB of the intended colkey in an **import copy**. Choose a palette color that no opaque pixel uses, and resolve partially transparent edges on the target grid first. This example keys the standard palette's index 2.
 
+Save the example as `pack_sprite.py` beside `actor.png` and run `python pack_sprite.py "<skill-dir>"`, passing the folder containing this skill. It uses the same PNG reader as the review command, including for indexed and 16-bit images.
+
 ```python
+from pathlib import Path
+import sys
+
 from PIL import Image
 
+sys.path.insert(0, str(Path(sys.argv[1]) / "scripts"))
+from review_art import read_image, save_png
+
 key_rgb = (126, 32, 114)
-with Image.open("actor.png") as source:
-    rgba = source.convert("RGBA")
+source = Path(__file__).with_name("actor.png")
+image, _ = read_image(source, single_png=True)
+rgba = image.convert("RGBA")
 mask = rgba.getchannel("A")
 if any(mask.histogram()[1:255]):
     raise ValueError("resolve partially transparent edges on the sprite grid")
@@ -32,7 +41,7 @@ if any(color == (*key_rgb, 255) for _, color in rgba.getcolors(rgba.width * rgba
     raise ValueError("choose a colkey unused by the opaque artwork")
 packed = Image.new("RGB", rgba.size, key_rgb)
 packed.paste(rgba, mask=mask)
-packed.save("actor-for-bank.png")
+save_png(packed, source.with_name("actor-for-bank.png"), inputs=[source])
 ```
 
 After loading the copy at `(u, v)`, check that `bank.pget(u + x, v + y) == colkey` exactly where the source alpha was zero. This catches an opaque edge rounded to the key during import. Then draw the sprite over the actual floor.
@@ -48,7 +57,7 @@ The four readers take a local path in `script`. A `.pyxres` loads directly with 
 | Question | Observation |
 |---|---|
 | Which colors are in the palette or used by image banks? | `read_palette` returns RGB colors and used indices. |
-| Is the intended sprite in the bank? | `read_image` takes an `image` index and `x, y, w, h` in pixels. Set `inline: true` to see the crop. |
+| Is the intended sprite in the bank? | `read_image` takes an `image` index and `x, y, w, h` in pixels. Set `inline: true` to see the crop. For numeric pixels, select at most 4,096 pixels per request. |
 | Which tile is drawn at this location? | `read_tilemap` takes a `tilemap` index and `bbox: [x, y, w, h]` in tiles. Inspect `sampled_region`, `tiles`, and `imgsrc`. A cell referencing tile (0, 0) can have visible artwork. |
 | What does the selected cue sound like? | `read_audio` takes one sound or music slot. Listen to the WAV for timbre and balance. The `notes` field describes tracker data. Use the render for MML or PCM. |
 
@@ -75,7 +84,7 @@ To hear sound 0 from an editor resource, substitute its absolute path in this `r
 }
 ```
 
-The result includes duration, peak amplitude, and a local WAV path. An inline WAV limit of 4 MiB applies. If the client cannot play audio, report the measurements you actually checked.
+The result includes duration, peak amplitude, and a local WAV path. An inline WAV limit of 4 MiB applies. To investigate a missing cue, listen to the slot in isolation, then [check when the game requested it](playtesting.md#see-what-happened-before-drawing). Look for another play or stop on the same channel, including on the same update. A trace of the call site tells you that execution reached the line. Listen during play to judge the actual mix. If playback is unavailable, report the measurements you actually checked.
 
 ## Review an exported atlas
 
@@ -83,7 +92,7 @@ Use the [art review tool](../scripts/review_art.py) on a native-size source PNG 
 
 Supply the palette and transparency the layer actually draws with. The tool defaults to Pyxel's standard 16 colors. Use `--palette game.pyxpal` for a custom palette and `--colkey INDEX` for the index the blit skips. A PNG with its own transparency can be reviewed by alpha alone. If you also supply a colkey, the tool flags opaque source pixels it would erase. For roles that share an RGB value, use an indexed PNG in project palette order or inspect the bank indices directly.
 
-The tool writes the review PNG even when it finds partial alpha or visible colors outside the palette, and returns status 1 so the affected cells can be found and revised.
+Choose a writable output directory. A clean review returns status 0. When the tool finds an artwork issue, it writes the review PNG and returns status 1. For partial alpha, colors outside the palette, or opaque pixels erased by a colkey, the message identifies the cell and the first affected pixel within it. An input or save error returns status 2 and preserves any previous review.
 
 ## Older projects and distribution
 

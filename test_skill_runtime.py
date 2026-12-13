@@ -18,6 +18,7 @@ import pytest
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from packaging.specifiers import SpecifierSet
+from PIL import Image, ImageSequence
 from skills_ref import read_properties
 
 ROOT = Path(__file__).resolve().parent
@@ -208,13 +209,16 @@ def test_cube_input_state_and_rendering(server_parameters, tmp_path):
     _run(server_parameters, exercise)
 
 
-def _documented_requests(reference, field):
+def _documented_requests(reference, field, script=None):
     source = (ROOT / "references" / reference).read_text()
     examples = [
         json.loads(block)
         for block in re.findall(r"```json\s*\n(.*?)\n```", source, flags=re.DOTALL)
     ]
-    requests = [example for example in examples if field in example]
+    requests = [
+        example for example in examples
+        if field in example and (script is None or Path(example["script"]).name == script)
+    ]
     assert requests, f"No example with {field} in {reference}"
     return requests
 
@@ -224,7 +228,7 @@ async def _platformer(session):
     return Path(next(e["path"] for e in info["examples"] if e["name"] == "10_platformer"))
 
 
-@pytest.mark.parametrize("example", _documented_requests("playtesting.md", "inputs"))
+@pytest.mark.parametrize("example", _documented_requests("playtesting.md", "inputs", "10_platformer.py"))
 def test_documented_platformer_replay(server_parameters, example):
     async def exercise(session):
         script = await _platformer(session)
@@ -316,17 +320,27 @@ def test_bundled_platformer_art_review(server_parameters, tmp_path):
     _run(server_parameters, exercise)
 
 
-def test_documented_png_import_preserves_holes_and_black_ink(server_parameters, tmp_path):
+@pytest.mark.parametrize("source_format", ["rgba", "rgb16-trns"])
+def test_documented_png_import_preserves_holes_and_black_ink(server_parameters, tmp_path, source_format):
     from PIL import Image
 
-    # The transparent source pixel stores the same black RGB as visible ink.
-    png = Image.new("RGBA", (2, 1), (0, 0, 0, 0))
-    png.putpixel((1, 0), (0, 0, 0, 255))
-    png.save(tmp_path / "actor.png")
+    # Both source pixels map to black in Pyxel. Only the first is transparent.
+    source = tmp_path / "actor.png"
+    if source_format == "rgba":
+        png = Image.new("RGBA", (2, 1), (0, 0, 0, 0))
+        png.putpixel((1, 0), (0, 0, 0, 255))
+        png.save(source)
+    else:
+        from test_art_review import write_png_tile
+
+        row = bytes.fromhex("0000 0000 0001 0000 0000 0000") * 4
+        write_png_tile(source, 16, 2, row, key=(0, 0, 1))
     guide = (ROOT / "references" / "pyxel.md").read_text()
     recipe = next(code for code in re.findall(r"```python\n(.+?)\n```", guide, re.DOTALL)
-                  if 'packed.save("actor-for-bank.png")' in code)
-    subprocess.run([sys.executable, "-c", recipe], cwd=tmp_path, check=True, timeout=15)
+                  if "actor-for-bank.png" in code)
+    pack_script = tmp_path / "pack_sprite.py"
+    pack_script.write_text(recipe)
+    subprocess.run([sys.executable, str(pack_script), str(ROOT)], cwd=tmp_path.parent, check=True, timeout=15)
 
     script = tmp_path / "import_game.py"
     script.write_text(
@@ -391,5 +405,162 @@ def test_script_audio_tracker_fields(server_parameters, tmp_path):
         assert [note["tone"] for note in data["notes"]] == ["t", "p", "t", "p"]
         assert [note["volume"] for note in data["notes"]] == [1, 7, 1, 7]
         assert [note["effect"] for note in data["notes"]] == ["n", "h", "q", "n"]
+
+    _run(server_parameters, exercise)
+
+
+STAR_BELL = ROOT / "examples" / "star_bell.py"
+
+
+def test_documented_strike_before_and_after_drawing(server_parameters):
+    [request] = _documented_requests("playtesting.md", "inputs", STAR_BELL.name)
+    [trace] = _documented_requests("playtesting.md", "trace")
+
+    async def exercise(session):
+        args = {**request, **trace, "script": str(STAR_BELL)}
+        response, data = await _call(session, "run", args)
+        assert data["until_met"] and not data["until_unresolved_frames"]
+        [point] = data["trace"]
+        assert point["hits"] == 1
+        [event] = point["events"]
+        assert event["frame"] == 36 and event["completed"]
+        assert event["values"] == {"age": 36, "self.score": 0, "self.swing": 4}
+        states = [s for s in data["snapshots"] if s["kind"] == "state"]
+        assert [(s["frame"], s["values"]["swing"], s["values"]["score"]) for s in states] == [
+            (34, 2, 0), (35, 3, 0), (36, 4, 1)
+        ]
+        captures = [s for s in data["snapshots"] if s["kind"] == "screen_image"]
+        assert [s["frame"] for s in captures] == [34, 35, 36]
+        assert [Path(s["path"]).read_bytes() for s in captures] == [
+            base64.b64decode(item.data) for item in response.content if item.type == "image"
+        ]
+
+    _run(server_parameters, exercise)
+
+
+def test_star_bell_press_window_and_wrong_side(server_parameters):
+    async def exercise(session):
+        for frame, key, expected in (
+            (28, "KEY_RIGHT", "EARLY"),
+            (29, "KEY_RIGHT", "HIT"),
+            (35, "KEY_RIGHT", "HIT"),
+            (36, "KEY_RIGHT", "LATE"),
+            (32, "KEY_LEFT", "OTHER SIDE"),
+        ):
+            _, result = await _call(session, "run", {
+                "script": str(STAR_BELL), "frames": 48,
+                "inputs": [{"frame": frame, "buttons": [key]}],
+                "snapshots": [{"kind": "state", "frame": "end", "attrs": ["result", "score"]}],
+            })
+            assert result["snapshots"][0]["values"] == {
+                "result": expected, "score": int(expected == "HIT"),
+            }, (frame, key)
+
+    _run(server_parameters, exercise)
+
+
+def test_star_bell_play_through_and_retry(server_parameters):
+    async def exercise(session):
+        frames = [0, 32, 36, 44, 96, 156, 179, 180]
+        previews = [22, 32, 36, 39, 44, 92, 96, 179]
+        _, data = await _call(session, "run", {
+            "script": str(STAR_BELL), "frames": 181, "timeout": 20,
+            "inputs": [
+                {"frame": 32, "buttons": ["KEY_RIGHT"]},
+                {"frame": 92, "buttons": ["KEY_LEFT"]},
+                {"frame": 152, "buttons": ["KEY_RIGHT"]},
+                {"frame": 180, "buttons": ["KEY_R"]},
+            ],
+            "snapshots": [
+                {"kind": "state", "frames": frames, "attrs": ["score", "result", "swing", "done"]},
+                {"kind": "screen_grid", "frames": [0, 32, 36, 92, 180], "bbox": [54, 45, 36, 23]},
+                {"kind": "screen_image", "frames": previews, "inline": True},
+            ],
+        })
+        rows = {s["frame"]: s["values"] for s in data["snapshots"] if s["kind"] == "state"}
+        grids = {s["frame"]: s["grid"] for s in data["snapshots"] if s["kind"] == "screen_grid"}
+        assert [rows[f]["score"] for f in frames] == [0, 0, 1, 1, 2, 3, 3, 0]
+        assert rows[32]["swing"] == 0 and rows[44]["swing"] is None
+        assert rows[179]["done"] and rows[179]["result"] == "HIT"
+        assert rows[0] == rows[180] and grids[0] == grids[180]
+        for frame, x in ((32, 81), (92, 62)):
+            # Read from each arrow tip inward. One blue pixel separates the
+            # white marker from the gold star, even in the mirrored pose.
+            row = grids[frame][52 - 45]
+            for side in (-1, 1):
+                assert [row[x - 54 + side * d] for d in (5, 4, 3, 0)] == [7, 5, 10, 7]
+        assert grids[36][60 - 45][84 - 54] == 10  # First spark at contact
+
+        stills = {s["frame"]: s["path"] for s in data["snapshots"] if s["kind"] == "screen_image"}
+        assert sorted(stills) == previews
+        with Image.open(ROOT / "assets/star-bell.png") as picture, Image.open(stills[22]) as game:
+            assert picture.size == game.size == (144, 88)
+            assert picture.convert("RGB").tobytes() == game.convert("RGB").tobytes()
+        # GIF can merge held poses. Match by presentation time, not image number.
+        with Image.open(ROOT / "assets/star-bell.gif") as clip:
+            assert clip.size == (432, 264)
+            elapsed = 0
+            for image in ImageSequence.Iterator(clip):
+                end = elapsed + image.info["duration"]
+                for n in list(stills):
+                    if elapsed <= (n + 0.5) * 1000 / 30 < end:
+                        with Image.open(stills.pop(n)) as game:
+                            expected = game.convert("RGB").resize(clip.size, Image.Resampling.NEAREST)
+                            assert image.convert("RGB").tobytes() == expected.tobytes(), n
+                elapsed = end
+            assert elapsed == 7500 and not stills
+
+    _run(server_parameters, exercise)
+
+
+def test_star_bell_retry_during_recovery_requires_a_fresh_press(server_parameters):
+    async def exercise(session):
+        for retry in (False, True):
+            inputs = [{"frame": 21, "buttons": ["KEY_RIGHT"]}]
+            if retry:
+                inputs += [{"frame": 22, "buttons": []}, {"frame": 32, "buttons": ["KEY_RIGHT"]}]
+            _, data = await _call(session, "run", {
+                "script": str(STAR_BELL), "frames": 44, "inputs": inputs,
+                "snapshots": [{"kind": "state", "frames": [31, 32, 40],
+                               "attrs": ["score", "swing", "result"]}],
+            })
+            before, press, after = [s["values"] for s in data["snapshots"]]
+            assert before["swing"] == 10
+            assert press["swing"] == (0 if retry else 11)
+            assert after["score"] == int(retry)
+            assert after["result"] == ("HIT" if retry else "EARLY")
+
+    _run(server_parameters, exercise)
+
+
+def test_star_bell_prompt_ends_with_the_press_window(server_parameters):
+    async def exercise(session):
+        _, data = await _call(session, "run", {
+            "script": str(STAR_BELL), "frames": 41,
+            "snapshots": [
+                {"kind": "screen_grid", "frames": [35, 36, 40], "bbox": [0, 79, 144, 6]},
+                {"kind": "state", "frame": "end", "attrs": ["score", "result"]},
+            ],
+        })
+        on_time, too_late, feedback, end = data["snapshots"]
+        assert any(7 in row for row in on_time["grid"])
+        assert all(not any(row) for row in too_late["grid"])
+        assert any(7 in row for row in feedback["grid"])
+        assert end["values"] == {"score": 0, "result": "MISS"}
+
+    _run(server_parameters, exercise)
+
+
+def test_star_bell_has_three_distinct_audible_cues(server_parameters):
+    async def exercise(session):
+        recordings = set()
+        for slot in range(3):
+            response, data = await _call(session, "read_audio", {
+                "script": str(STAR_BELL), "target": {"sound": slot}, "inline": True,
+            })
+            assert data["duration_seconds"] > 0 and data["peak_amplitude"] > 0
+            audio = next(item for item in response.content if item.type == "audio")
+            recordings.add(base64.b64decode(audio.data, validate=True))
+        assert len(recordings) == 3
 
     _run(server_parameters, exercise)
