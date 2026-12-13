@@ -20,8 +20,8 @@ def lane(side):
 
 
 class Game:
-    def __init__(self):
-        pyxel.init(144, 88, title="Star Bell", fps=30)
+    def __init__(self, *, headless=False):
+        pyxel.init(144, 88, title="Star Bell", fps=30, headless=headless)
         build_assets()
         pyxel.images[0].set(
             0,
@@ -41,7 +41,6 @@ class Game:
         pyxel.sounds[1].set("a3d4f4a4", "t", "6543", "f", 6)
         pyxel.sounds[2].set("b2e2", "p", "43", "f", 8)
         self.reset()
-        pyxel.run(self.update, self.draw)
 
     def reset(self):
         pyxel.stop()
@@ -180,4 +179,5 @@ def draw_sparks(x, tick):
 
 
 if __name__ == "__main__":
-    Game()
+    game = Game()
+    pyxel.run(game.update, game.draw)

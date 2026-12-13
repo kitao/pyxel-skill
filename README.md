@@ -35,7 +35,17 @@ For manual installation, clone this repository into your client's skills directo
 git clone https://github.com/kitao/pyxel-skill.git "${CODEX_HOME:-$HOME/.codex}/skills/pyxel"
 ```
 
-### MCP setup
+### Using the skill on its own
+
+The guides, examples and PNG review tool work without an MCP server. To try a [headless playtest](references/local.md), use a Python environment with Pyxel installed. From the skill folder, run:
+
+```bash
+python examples/check_star_bell.py
+```
+
+The check compares a hit with a late swing. It prints the folder containing the native screenshots and the four-pose sheet. The [sprite review](references/sprites.md#inspect-the-sheet-and-the-scene) uses Pillow and can run separately.
+
+### Optional MCP setup
 
 If your client already lists the bundled `pyxel` server, use that registration. Otherwise register the following stdio command with your client.
 
@@ -82,6 +92,8 @@ The integration tests need network access. They start the bundled server in an i
 Run `agentskills validate /path/to/skills/pyxel` on an installation named `pyxel`, and `claude plugin validate .` for the plugin manifest.
 
 ## Compatibility
+
+The pyxel-mcp column applies to the server integration. The PNG review script needs Python 3.11+ and Pillow 10+.
 
 | pyxel-skill | pyxel-mcp | Pyxel | Python |
 |---|---|---|---|

@@ -459,12 +459,22 @@ def test_star_bell_press_window_and_wrong_side(server_parameters):
     _run(server_parameters, exercise)
 
 
-def test_star_bell_play_through_and_retry(server_parameters):
+def test_star_bell_play_through_and_retry(server_parameters, tmp_path):
     async def exercise(session):
         frames = [0, 32, 36, 44, 96, 156, 179, 180]
         previews = [22, 32, 36, 39, 44, 92, 96, 179]
+        schema = next(t.input_schema for t in (await session.list_tools()).tools if t.name == "run")
+        extra = []
+        if '"changes"' in json.dumps(schema):
+            guide = (ROOT / "references/playtesting.md").read_text()
+            [example] = re.findall(r'`(\{"kind":"changes".*?\})`', guide)
+            # Keep the inline image budget for the independent reference frames.
+            extra.append({
+                **json.loads(example), "inline": False,
+                "output_pattern": str(tmp_path / "score-{frame}.png"),
+            })
         _, data = await _call(session, "run", {
-            "script": str(STAR_BELL), "frames": 181, "timeout": 20,
+            "script": str(STAR_BELL), "frames": 182, "timeout": 20,
             "inputs": [
                 {"frame": 32, "buttons": ["KEY_RIGHT"]},
                 {"frame": 92, "buttons": ["KEY_LEFT"]},
@@ -475,6 +485,7 @@ def test_star_bell_play_through_and_retry(server_parameters):
                 {"kind": "state", "frames": frames, "attrs": ["score", "result", "swing", "done"]},
                 {"kind": "screen_grid", "frames": [0, 32, 36, 92, 180], "bbox": [54, 45, 36, 23]},
                 {"kind": "screen_image", "frames": previews, "inline": True},
+                *extra,
             ],
         })
         rows = {s["frame"]: s["values"] for s in data["snapshots"] if s["kind"] == "state"}
@@ -493,6 +504,18 @@ def test_star_bell_play_through_and_retry(server_parameters):
 
         stills = {s["frame"]: s["path"] for s in data["snapshots"] if s["kind"] == "screen_image"}
         assert sorted(stills) == previews
+        if extra:
+            [summary] = [s for s in data["snapshots"] if s["kind"] == "changes"]
+            events = [36, 96, 156, 180]
+            assert summary["count"] == 4 and not summary["unavailable_frames"]
+            assert [e["frame"] for e in summary["events"]] == events
+            for e in summary["events"]:
+                assert e["values"]["score"] == rows[e["frame"]]["score"]
+            images = {s["frame"]: s["path"] for s in summary["images"]}
+            assert sorted(images) == [f + offset for f in events for offset in (-1, 0, 1)]
+            for f in images.keys() & stills.keys():
+                with Image.open(images[f]) as change, Image.open(stills[f]) as actual:
+                    assert change.convert("RGB").tobytes() == actual.convert("RGB").tobytes()
         with Image.open(ROOT / "assets/star-bell.png") as picture, Image.open(stills[22]) as game:
             assert picture.size == game.size == (144, 88)
             assert picture.convert("RGB").tobytes() == game.convert("RGB").tobytes()

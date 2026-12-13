@@ -1,5 +1,7 @@
 # Playtesting with pyxel-mcp
 
+For a project without an MCP server, use the [local replay and asset checks](local.md).
+
 Choose the smallest observation that distinguishes two explanations. Did the game receive the press, accept the action, apply the rule and show the outcome? Stop at the first unexpected difference. A successful tool call means the observation completed. Check the gameplay result separately.
 
 Use `pyxel_info` for versions, example paths and the clock when available. Check the client's `run` schema or `pyxel://run-snapshots-schema` for supported options. The basic replay works on pyxel-mcp 1.5+. History and line tracing need 1.7+. Use the alternatives below on older servers.
@@ -25,7 +27,7 @@ Check `until_met`, the position and the PNG. Replay with `inputs: []`. The playe
 
 ## Schedule the input
 
-- Each run starts fresh at frame 0. To extend a route, replay the schedule with a larger budget. Fix `random_seed` when comparing Python and Pyxel random sequences. Independent generators, wall time and external data can still vary.
+- Each run starts fresh at frame 0. To extend a route, replay the schedule with a larger budget. Use the same `random_seed` (0–4294967295) for Python's `random` and Pyxel's `rndi` and `rndf`. Starting with pyxel-mcp 1.8.1 it also seeds `pyxel.noise`. On 1.7.0 or 1.8.0, set `pyxel.nseed(7)` before the first noise sample in a test copy. A game can set its own seeds. Independent generators, wall time and external data can still vary.
 - A `buttons` list replaces the held set. Jump while walking with `["KEY_RIGHT","KEY_SPACE"]`, then send `["KEY_RIGHT"]` to release Space. Use `[]` to release everything. A new press needs a release between attempts. Axes also persist until replaced.
 - Mouse position persists. Wheel deltas, text and dropped files apply for one frame. Combine simultaneous inputs in one entry.
 - With callbacks, inspect completed update/draw pairs. A manual `flip()` presents a frame and `show()` retains a static image. If the game exits before the scheduled press, the input cannot explain that outcome. Check the completed frame count and any interrupted frame.
@@ -68,7 +70,7 @@ For Star Bell, add this field to the run above to see the moment before the scor
 
 ```json
 {
-  "trace": [{"line": 88, "attrs": ["age", "self.score", "self.swing"]}]
+  "trace": [{"line": 87, "attrs": ["age", "self.score", "self.swing"]}]
 }
 ```
 

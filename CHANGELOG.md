@@ -6,6 +6,7 @@
 - Mark exposed fill, possible double lines and irregular steps in the sprite review, and refine all four handbell poses
 - Use pyxel-mcp 1.7.0+ to inspect the lead-up to an event and trace values before a script line runs
 - Add Star Bell, a playable timing example with an editable sprite sheet, sound cues, feedback for missed presses and a retry
+- Run a headless hit and miss, export the sprite sheet and inspect a resource using Pyxel alone
 - Include the official Pyxel icon in the Claude Code plugin
 - Compare nearby inputs and verify action recovery, score changes and resets in play
 - Clarify how to inspect computed Cube transforms and distinguish audio triggers from playback

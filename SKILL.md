@@ -19,16 +19,20 @@ metadata:
 
 Use the project's palette or Pyxel's standard 16 colors unless the user asks otherwise. Reserve the [transparent index](references/pyxel.md#bring-a-transparent-png-into-an-image-bank) for holes in keyed blits. Check [sprites and action sets](references/sprites.md) across poses, time [effects](references/sprites.md#draw-an-effect-around-the-event) to their event, and compose [backgrounds and tilemaps](references/terrain.md) around the playable route.
 
-**Inspect an asset.** For a resource question, use the [palette, image, tilemap or audio reader](references/pyxel.md#inspect-the-asset-at-the-right-point) directly. For GLB meshes and motion clips use the [Cube tools](references/cube.md#import-a-model-and-play-its-motions). Replay the affected scene when the answer depends on what the player sees or hears.
+**Inspect an asset.** For PNGs, use the [art review tool](references/pyxel.md#review-an-exported-atlas) with Pillow. For Pyxel resources, [inspect the banks locally](references/local.md#inspect-a-resource) or use the [MCP readers](references/pyxel.md#inspect-the-asset-at-the-right-point). For GLB meshes and motion clips use the [Cube tools](references/cube.md#import-a-model-and-play-its-motions). Replay the affected scene when the answer depends on what the player sees or hears.
 
 ## Work with the installed runtime
 
-Use `pyxel_info` to check the server and Pyxel versions and find bundled examples. The bundled command is `uvx --from 'pyxel-mcp>=1.7.0' pyxel-mcp`. It installs Pyxel for the server. Check the game's own dependency before adopting a new API, and verify a pinned project in its own environment.
+Check the game's own dependency before adopting a new API. Run its tests in that environment.
+
+**With Python and Pyxel alone**, use the [local guide](references/local.md) for installed declarations, examples and a bounded headless replay. The [working check](examples/check_star_bell.py) sends real button edges, tests the score and saves the frames and sprite sheet for review.
+
+**With pyxel-mcp**, use `pyxel_info` to check the server and Pyxel versions and find bundled examples. The bundled command is `uvx --from 'pyxel-mcp>=1.7.0' pyxel-mcp`. It installs Pyxel for the server.
 
 For an unfamiliar call, ask `lookup_api` for a symbol such as `Image.set` or `cube.Node`. A partial name returns candidates. Look up a match for its declarations. To read a bundled example, append its name from `pyxel_info` to `pyxel://examples/`. To play it, pass its returned file path to `run` so its assets resolve.
 
 ## Play the change
 
-Treat `validate` findings as leads. Use `run` on a trusted entry script to test a claim that could fail. Inspect state for a rule, a gameplay frame for appearance and a sequence for timing. If a value vanishes before drawing, [trace the branch](references/playtesting.md#see-what-happened-before-drawing) that changed it. Before sharing gameplay footage, [review the approach, action and aftermath](references/design.md#draw-for-decisions).
+Test a claim that could fail. Inspect state for a rule, a gameplay frame for appearance and a sequence for timing. With MCP, treat `validate` findings as leads and use `run` on a trusted entry script. If a value vanishes before drawing, [trace the branch](references/playtesting.md#see-what-happened-before-drawing) that changed it. Before sharing gameplay footage, [review the approach, action and aftermath](references/design.md#draw-for-decisions).
 
-When a check fails, fix the cause and replay the same route and its comparison case. If MCP is unavailable, use the project's tests and a bounded headless check supported by its Pyxel version. Report how to launch or reproduce the result, what you observed and any target behavior still unverified.
+When a check fails, fix the cause and replay the same route and its comparison case. Report how to launch or reproduce the result, what you observed and any target behavior still unverified.

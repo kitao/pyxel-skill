@@ -46,7 +46,7 @@ The [handbell example](../examples/handbell.py) puts these pieces together with 
 
 ## Inspect the sheet and the scene
 
-Review native-size source art or an [exported image bank](pyxel.md#review-an-exported-atlas) with the bundled tool. Number the cells from zero across each row. For the handbell, export image 0 at `x=0, y=0, w=64, h=16` as `bell.png`. List the poses through the return to idle, using the same colkey as the game.
+Review native-size source art or an [exported image bank](pyxel.md#review-an-exported-atlas) with the bundled tool. Number the cells from zero across each row. For the handbell, use `bell.png` from the [local check](local.md) or export image 0 at `x=0, y=0, w=64, h=16`. List the poses through the return to idle, using the same colkey as the game.
 
 ```sh
 python "<skill-dir>/scripts/review_art.py" sprites bell.png --size 16 16 --frames 0 1 2 3 0 --colkey 2 --outer-ink 0 --output bell-review.png
