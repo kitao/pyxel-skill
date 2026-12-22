@@ -3,9 +3,9 @@ name: pyxel
 description: Create, debug, and playtest Python games made with Pyxel, including Pyxel Cube 3D. Use for game design, controls, timing, sound, pixel-art sprites, animation, effects, backgrounds, tilesets, .pyxres assets, and GLB models and motions in Cube.
 license: MIT
 metadata:
-  version: "1.7.0"
+  version: "1.7.1"
   python: ">=3.11"
-  pyxel-mcp: ">=1.7.0"
+  pyxel-mcp: ">=1.8.2"
   pyxel: ">=3.0.3"
 ---
 
@@ -27,7 +27,7 @@ Check the game's own dependency before adopting a new API. Run its tests in that
 
 **With Python and Pyxel alone**, use the [local guide](references/local.md) for installed declarations, examples and a bounded headless replay. The [working check](examples/check_star_bell.py) sends real button edges, tests the score and saves the frames and sprite sheet for review.
 
-**With pyxel-mcp**, use `pyxel_info` to check the server and Pyxel versions and find bundled examples. The bundled command is `uvx --from 'pyxel-mcp>=1.7.0' pyxel-mcp`. It installs Pyxel for the server.
+**With pyxel-mcp**, use `pyxel_info` to check the server and Pyxel versions and find bundled examples. The bundled command is `uvx --from "pyxel-mcp>=1.8.2" pyxel-mcp`. It installs Pyxel 3.0.8 or later for the server. Runs advance by frame by default. Use `realtime: true` for games that wait for audio or wall-clock time between frames.
 
 For an unfamiliar call, ask `lookup_api` for a symbol such as `Image.set` or `cube.Node`. A partial name returns candidates. Look up a match for its declarations. To read a bundled example, append its name from `pyxel_info` to `pyxel://examples/`. To play it, pass its returned file path to `run` so its assets resolve.
 

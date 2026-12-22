@@ -44,12 +44,12 @@ def server_parameters(tmp_path_factory):
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
     }
-    for variable in ("PYTHONPATH", "PYTHONHOME"):
+    for variable in ("PYTHONPATH", "PYTHONHOME", "PYXEL_HEADLESS_STEP"):
         env.pop(variable, None)
     uv = shutil.which("uv")
     assert uv is not None, "Install uv to run the MCP integration tests"
     installation = subprocess.run(
-        [uv, "tool", "install", "pyxel-mcp==1.3.0", "--with", "pyxel==2.9.6"],
+        [uv, "tool", "install", "pyxel-mcp==1.8.1", "--with", "pyxel==3.0.7"],
         env=env,
         capture_output=True,
         text=True,
@@ -72,7 +72,7 @@ def server_parameters(tmp_path_factory):
         text=True,
         timeout=15,
     )
-    assert installed.stdout.strip() == "1.3.0 2.9.6"
+    assert installed.stdout.strip() == "1.8.1 3.0.7"
 
     config = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]["pyxel"]
     return StdioServerParameters(
@@ -112,6 +112,7 @@ def test_bundled_server_runs_seeded_input_and_inline_capture(server_parameters):
         assert info["pyxel_mcp_version"] in SpecifierSet(requirements["pyxel-mcp"]), info
         assert info["pyxel_version"] in SpecifierSet(requirements["pyxel"]), info
 
+        assert info["default_clock"] == "step"
         request = {
             "script": str(GAME),
             "frames": 10,
@@ -135,6 +136,7 @@ def test_bundled_server_runs_seeded_input_and_inline_capture(server_parameters):
         for _ in range(2):
             response, data = await _call(session, "run", request)
             assert data["exit_status"] == "ok", data
+            assert data["clock"] == "step"
             assert data["until_met"] is True, data
             assert data["seeded"] is True, data
             assert data["frame_count"] == 4, data
