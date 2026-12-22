@@ -1,4 +1,4 @@
-# 2D graphics, tilemaps, and sound
+# 2D graphics, tilemaps, text and sharing
 
 ## Implement with Pyxel
 
@@ -7,11 +7,12 @@ Initialize the display before accessing its banks. Load shared resources during 
 - **Sprite drawing.** `pyxel.images[0].set(x, y, rows)` takes one hex digit per pixel and ignores whitespace. Draw the region with `blt`, supplying the sprite's transparent palette index as `colkey`. A negative width mirrors the sprite. When a project uses a custom palette, apply its `.pyxpal` with `pyxel.load_pal` or assign `pyxel.colors[:] = colors` before importing images that must map to it.
 - **World and screen coordinates.** Apply `pyxel.camera(x, y)` for the world, then reset with `pyxel.camera()` before drawing a screen-space HUD. Restore any clip, palette remap, or dithering used for a local effect before drawing layers that should retain their normal appearance.
 - **Tilemaps.** Each cell references an 8×8 region in its source image. `tilemap.pget(tx, ty)` takes tile coordinates, while `pyxel.bltm` takes its source rectangle in pixels. `Tilemap.collide` accepts the moving rectangle and displacement in pixels and returns the allowed displacement. The bundled `10_platformer` shows how to apply it.
-- **Sound.** Use `Sound.set` for tracker notes, `Sound.mml` for a score, or `Sound.pcm` to load recorded audio. Choose channels for music and effects so triggering one preserves the parts that should continue. Check the event that starts playback as well as the sound slot it selects.
+- **Text.** The built-in font draws ASCII only. Other characters, such as Japanese or accented letters, are skipped without an error. Load a BDF, TTF or OTF pixel font with `pyxel.Font` and pass it as the last argument of `pyxel.text`. Pyxel's `examples/assets` folder has Japanese ones such as `umplus_j10r.bdf`. Copy the file beside the game and check its license before sharing. Center a line with `font.text_width` and check the smallest label at 1×. Over busy scenery, a dark plate behind small characters reads more cleanly than an outline that fills their gaps.
+- **Sound.** Use `Sound.set` for tracker notes, `Sound.mml` for a score, or `Sound.pcm` to load recorded audio. An effect on a music channel can end that part for good. See [music and sound effects](sound.md) for channels, levels and generated music.
 
 Keep the region, blit origin and colkey together when indexing frames in a bank. Name clips by action so changing a source rectangle does not change input or collision logic. For producing the source cells see [sprites and action sets](sprites.md). For composing scenery and connecting 8×8 regions see [backgrounds and tilemaps](terrain.md).
 
-Use the installed declarations for exact parameters and the [Pyxel API reference](https://kitao.dev/pyxel/api-reference/) for behavior.
+Use the installed declarations for exact parameters and the [Pyxel API reference](https://github.com/kitao/pyxel/blob/main/docs/api-reference.md) for behavior.
 
 ### Bring a transparent PNG into an image bank
 
@@ -59,7 +60,7 @@ The four readers take a local path in `script`. A `.pyxres` loads directly with 
 | Which colors are in the palette or used by image banks? | `read_palette` returns RGB colors and used indices. |
 | Is the intended sprite in the bank? | `read_image` takes an `image` index and `x, y, w, h` in pixels. Set `inline: true` to see the crop. For numeric pixels, select at most 4,096 pixels per request. |
 | Which tile is drawn at this location? | `read_tilemap` takes a `tilemap` index and `bbox: [x, y, w, h]` in tiles. Inspect `sampled_region`, `tiles`, and `imgsrc`. A cell referencing tile (0, 0) can have visible artwork. |
-| What does the selected cue sound like? | `read_audio` takes one sound or music slot. Listen to the WAV for timbre and balance. The `notes` field describes tracker data. Use the render for MML or PCM. |
+| What does the selected cue sound like? | `read_audio` takes one sound or music slot. See [checking a sound](sound.md#check-what-you-wrote). |
 
 To trace a wrong-looking tile, use `read_tilemap` on the affected row. Try this on `assets/platformer.pyxres` beside the bundled `10_platformer.py`. It selects eight cells starting at tile (0, 17).
 
@@ -74,18 +75,6 @@ To trace a wrong-looking tile, use `read_tilemap` on the affected row. Try this 
 
 The returned tile pair `[u, v]` identifies the artwork. For a numbered `imgsrc`, inspect that bank with `read_image` at pixel `(8*u, 8*v)` with width and height 8. If both the map and the tile look right, check the game's source rectangle, transparency, and camera in a rendered frame.
 
-To hear sound 0 from an editor resource, substitute its absolute path in this `read_audio` call.
-
-```json
-{
-  "script": "/absolute/path/game.pyxres",
-  "target": {"sound": 0},
-  "inline": true
-}
-```
-
-The result includes duration, peak amplitude, and a local WAV path. An inline WAV limit of 4 MiB applies. To investigate a missing cue, listen to the slot in isolation, then [check when the game requested it](playtesting.md#see-what-happened-before-drawing). Look for another play or stop on the same channel, including on the same update. A trace of the call site tells you that execution reached the line. Listen during play to judge the actual mix. If playback is unavailable, report the measurements you actually checked.
-
 ## Review an exported atlas
 
 Use the [art review tool](../scripts/review_art.py) on a native-size source PNG or export a bank rectangle with `read_image` and an absolute `render_path`. Work from the game project. In the [sprite](sprites.md#inspect-the-sheet-and-the-scene), [terrain](terrain.md#build-the-joins-the-level-uses) and [scene](terrain.md#scroll-or-animate-the-scenery) commands, substitute the folder containing this skill for `<skill-dir>`. Use Python with Pillow, or replace `python` with `uv run --script`.
@@ -94,8 +83,18 @@ Supply the palette and transparency the layer actually draws with. The tool defa
 
 Choose a writable output directory. A clean review returns status 0. When the tool finds an artwork issue, it writes the review PNG and returns status 1. For partial alpha, colors outside the palette, or opaque pixels erased by a colkey, the message identifies the cell and the first affected pixel within it. An input or save error returns status 2 and preserves any previous review.
 
-## Older projects and distribution
+## Move an older project to Pyxel 3
 
-Pyxel 3 removed pre-2.0 resource loading and the old MML syntax. When migration is requested, keep the originals and convert a copy of a legacy resource in a compatible Pyxel 2 editor. Check the converted banks and audition rewritten music. See the [current MML commands](https://kitao.dev/pyxel/mml-studio/mml-commands.html).
+Pyxel 3 removed pre-2.0 resource loading and the old MML syntax. When migration is requested, keep the originals and convert a copy of a legacy resource in a compatible Pyxel 2 editor. Check the converted banks and audition rewritten music. See the [current MML commands](https://github.com/kitao/pyxel/blob/main/docs/mml-commands.md).
 
-When a packaged game is requested, run `pyxel package game game/main.py` from the parent of the game directory, substituting the actual directory and entry point. Include the assets at the paths used by the game. Exercise the resulting `.pyxapp` with `pyxel play`, or convert it with `pyxel app2html` and check the generated page in a browser for a web target.
+## Share the finished game
+
+When a packaged game is requested, run `pyxel package game game/main.py` from the parent of the game directory, substituting the actual directory and entry point. Include the assets, fonts and their licenses at the paths used by the game. Exercise the resulting `.pyxapp` with `pyxel play`.
+
+For a web target, convert it with `pyxel app2html game.pyxapp` and play the generated page in a browser. The page downloads Pyxel when it opens, so it needs a network connection. Phones have no keyboard. The page shows a virtual gamepad there, which presses the `GAMEPAD1_BUTTON_*` constants for the D-pad, A, B, X, Y, START and BACK. Read those buttons next to each key and word the prompts for both.
+
+```python
+left = pyxel.btnp(pyxel.KEY_LEFT) or pyxel.btnp(pyxel.GAMEPAD1_BUTTON_DPAD_LEFT)
+```
+
+Files a web game writes disappear on reload. For a saved score, see the [Pyxel FAQ](https://github.com/kitao/pyxel/blob/main/docs/faq.md#file-operations-and-data-management).

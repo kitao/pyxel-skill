@@ -21,6 +21,8 @@ Open `bell.png` from that folder with the [sprite review](sprites.md#inspect-the
 
 To adapt this check, separate initialization from the call to `pyxel.run`. Initialize once with `headless=True`. On each tick, send presses and releases with `pyxel.set_btn`, call update and draw, inspect the state and screen, then call `pyxel.flip()`. Send a press only on the first tick of a hold. Stop after a fixed number of frames. Save absolute paths before initialization because Pyxel can change the working directory.
 
+`pyxel.flip()` waits for real time even when headless, so a 60-second round takes 60 seconds. On Pyxel 3.0.8 or later, set the environment variable `PYXEL_HEADLESS_STEP=1` before `pyxel.init` to remove the wait. The game keeps its FPS and audio follows the frames. Earlier versions ignore the variable.
+
 Star Bell uses its own round timer, so `game.reset()` starts the second attempt. For a game that uses `pyxel.frame_count` or other global state, replay each case in a fresh process. Fix any generators the game uses, including `random.seed`, `pyxel.rseed` and `pyxel.nseed` for noise. A headless check leaves input feel, real playback and target-device performance to verify in play.
 
 ## Inspect a resource

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shlex
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -41,20 +40,29 @@ def test_local_document_links_resolve():
     for document in documents:
         for target in re.findall(r"\]\(([^\s)]+)\)", document.read_text()):
             link = urlsplit(target)
-            if link.scheme or link.netloc or not link.path:
+            if link.scheme or link.netloc:
                 continue
-            path = document.parent / unquote(link.path)
+            path = document.parent / unquote(link.path) if link.path else document
             assert path.exists(), f"Broken link in {document.name}: {target}"
+            if link.fragment and path.suffix == ".md":
+                assert link.fragment in _anchors(path), f"Broken anchor in {document.name}: {target}"
+
+
+def _anchors(document):
+    """Heading anchors as GitHub derives them."""
+    headings = re.findall(r"^#+ (.+)$", document.read_text(), re.MULTILINE)
+    return {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in headings}
 
 
 def test_bundled_command_matches_documented_requirement():
     skill = read_properties(ROOT)
     config = json.loads((ROOT / ".mcp.json").read_text())
     server = config["mcpServers"]["pyxel"]
-    command = ["uvx", "--from", f"pyxel-mcp{skill.metadata['pyxel-mcp']}", "pyxel-mcp"]
+    requirement = f"pyxel-mcp{skill.metadata['pyxel-mcp']}"
+    command = ["uvx", "--from", requirement, "pyxel-mcp"]
     assert [server["command"], *server["args"]] == command
     for name in ("SKILL.md", "README.md"):
-        assert shlex.join(command) in (ROOT / name).read_text(), name
+        assert f'uvx --from "{requirement}" pyxel-mcp' in (ROOT / name).read_text(), name
 
 
 def test_marketplace_resolves_to_the_plugin():

@@ -61,21 +61,25 @@ class Game:
         beat, age = divmod(self.time, BEAT)
         if age == 0:
             self.side = SIDES[beat]
+            # Face the star so the cap leaves the whole marker visible.
+            self.facing = self.side
             self.result = ""
             self.miss = "MISS"
             self.swing = None
+            self.swung = False
 
         if self.swing is not None:
             self.swing += 1
             if self.swing == len(SWING):
                 self.swing = None
-        # A fresh press can interrupt the recovery pose after a miss.
-        if not self.result and (self.swing is None or SWING[self.swing] == 3):
+        # Allow one swing per star, or mashing would find the window by luck.
+        if not self.swung and not self.result:
             left = pyxel.btnp(pyxel.KEY_LEFT)
             right = pyxel.btnp(pyxel.KEY_RIGHT)
             if left != right:
                 self.facing = -1 if left else 1
                 self.swing = 0
+                self.swung = True
 
         # Judge the strike once, even though the pose lasts three updates.
         if (
@@ -131,8 +135,9 @@ class Game:
             key = "LEFT" if self.side < 0 else "RIGHT"
             if self.result:
                 label = self.result
-            elif self.swing is not None and SWING[self.swing] != 3:
-                label = "SWING" if self.swing < WINDUP_TICKS else self.miss
+            elif self.swung:
+                winding_up = self.swing is not None and self.swing < WINDUP_TICKS
+                label = "SWING" if winding_up else self.miss
             elif age + WINDUP_TICKS <= CONTACT + TOLERANCE:
                 label = f"PRESS {key} AT THE MARK"
             else:

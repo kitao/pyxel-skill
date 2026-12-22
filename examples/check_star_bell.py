@@ -1,5 +1,6 @@
 """Play a hit and a late swing with Pyxel alone. Save native PNGs for review."""
 
+import os
 from pathlib import Path
 from tempfile import mkdtemp
 
@@ -9,6 +10,8 @@ from star_bell import Game
 
 
 def check(output):
+    # Pyxel 3.0.8+ can step headless frames without waiting for real time.
+    os.environ.setdefault("PYXEL_HEADLESS_STEP", "1")
     game = Game(headless=True)
     sheet = pyxel.Image(64, 16)
     sheet.blt(0, 0, pyxel.images[0], 0, 0, 64, 16)

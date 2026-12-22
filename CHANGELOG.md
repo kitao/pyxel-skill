@@ -1,5 +1,18 @@
 # Change Log
 
+## 1.7.1
+
+- Use pyxel-mcp 1.8.2 or later for fast headless playtests with frame-synced audio. Local games can keep their own Pyxel version.
+- Follow a whole round and its retry with one request, and pick an observation from a table of questions
+- Add a sound guide covering channels, effects, generated music and matching each cue to its event
+- Explain how to light Cube shapes, keep ground colors solid and mark height and distance
+- Load a font for Japanese and other characters the built-in font skips
+- Support phones in web builds by reading the virtual gamepad
+- Turn the Star Bell keeper toward each star so the cap no longer covers part of the timing marker
+- Allow one swing per star in Star Bell so mashing no longer catches them all
+- Link to documentation that agents can read without running JavaScript
+- Explain how to add a package a game needs to the server
+
 ## 1.7.0
 
 - Compare silhouette, line weight, lighting and material at native size with a three-stage pixel art study

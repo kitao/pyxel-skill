@@ -50,21 +50,21 @@ The check compares a hit with a late swing. It prints the folder containing the 
 If your client already lists the bundled `pyxel` server, use that registration. Otherwise register the following stdio command with your client.
 
 ```bash
-uvx --from 'pyxel-mcp>=1.7.0' pyxel-mcp
+uvx --from "pyxel-mcp>=1.8.2" pyxel-mcp
 ```
 
 For Codex CLI, the registration command is:
 
 ```bash
-codex mcp add pyxel -- uvx --from 'pyxel-mcp>=1.7.0' pyxel-mcp
+codex mcp add pyxel -- uvx --from "pyxel-mcp>=1.8.2" pyxel-mcp
 ```
 
-Append `install` to the server command to print configuration examples for other clients. Keep the version requirement in the command you register. Restart your client and call `pyxel_info`. The server needs Python 3.11+ and installs Pyxel as a dependency. The Python environment you use to launch your game is separate.
+Append `install` to the server command to print configuration examples for other clients. Keep the version requirement in the command you register. Restart your client and call `pyxel_info`. The server needs Python 3.11+ and installs Pyxel 3.0.8 or later for fast headless runs. The Python environment you use to launch your game is separate.
 
 If the installed versions are too old, update the plugin or existing server registration, refresh the packages, and restart the client.
 
 ```bash
-uvx --refresh-package pyxel-mcp --refresh-package pyxel --from 'pyxel-mcp>=1.7.0' pyxel-mcp install
+uvx --refresh-package pyxel-mcp --refresh-package pyxel --from "pyxel-mcp>=1.8.2" pyxel-mcp install
 ```
 
 ## Try it
@@ -74,11 +74,11 @@ uvx --refresh-package pyxel-mcp --refresh-package pyxel --from 'pyxel-mcp>=1.7.0
 - “When I scroll, my score disappears. Reproduce it, fix it, and check the HUD while I'm moving.”
 - “Show me eight tiles starting at (0, 17) in tilemap 0 of the bundled platformer. Which image bank do they use?”
 
-Try `python examples/star_bell.py` with Pyxel installed. Press the indicated arrow key when the falling star reaches the mark. Catch three stars and press R to retry. The recent-frame and line-trace examples use pyxel-mcp 1.7.0 or later.
+Try `python examples/star_bell.py` with Pyxel installed. Press the indicated arrow key when the falling star reaches the mark. You get one swing per star. Try to catch all three, then press R to retry. The bundled server advances the game and its audio together without waiting between frames.
 
 To see a complete 16×16 action, run `python examples/handbell.py` in a checkout with Pyxel installed. Press Space to swing and use Left or Right to turn. The [example](examples/handbell.py) draws four poses from the same origin and plays the bell on the strike. Its [editable sheet](examples/handbell.txt) uses index 2 for transparency and index 0 for the visible black outline.
 
-The [skill](SKILL.md) links to guides for [choosing and preparing artwork](references/artwork.md), [game design](references/design.md), [sprites and action sets](references/sprites.md), [backgrounds and tilemaps](references/terrain.md), [2D graphics and sound](references/pyxel.md), [Cube](references/cube.md), and [playtesting](references/playtesting.md). The [PNG review tool](scripts/review_art.py) compares animation cells, checks palette and transparency, assembles 8×8 tiles into a test patch and spots unexpected changes around a moving sprite.
+The [skill](SKILL.md) links to guides for [choosing and preparing artwork](references/artwork.md), [game design](references/design.md), [sprites and action sets](references/sprites.md), [backgrounds and tilemaps](references/terrain.md), [2D graphics, text and sharing](references/pyxel.md), [music and sound effects](references/sound.md), [Cube](references/cube.md), and [playtesting](references/playtesting.md). The [PNG review tool](scripts/review_art.py) compares animation cells, checks palette and transparency, assembles 8×8 tiles into a test patch and spots unexpected changes around a moving sprite.
 
 ## Development
 
@@ -93,10 +93,11 @@ Run `agentskills validate /path/to/skills/pyxel` on an installation named `pyxel
 
 ## Compatibility
 
-The pyxel-mcp column applies to the server integration. The PNG review script needs Python 3.11+ and Pillow 10+.
+The Pyxel column applies to local games. The bundled MCP server installs its own Pyxel dependency. The PNG review script needs Python 3.11+ and Pillow 10+.
 
 | pyxel-skill | pyxel-mcp | Pyxel | Python |
 |---|---|---|---|
+| 1.7.1 | >= 1.8.2 | >= 3.0.3 | >= 3.11 |
 | 1.7.0 | >= 1.7.0 | >= 3.0.3 | >= 3.11 |
 | 1.6.2 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |
 | 1.6.1 | >= 1.5.0 | >= 3.0.3 | >= 3.11 |
@@ -108,7 +109,7 @@ The pyxel-mcp column applies to the server integration. The PNG review script ne
 | 1.4.0 | >= 1.3.0 | >= 2.9.6 | >= 3.11 |
 | 1.3.0 | >= 1.2.0 | >= 2.9.6 | >= 3.11 |
 
-See the [migration notes](references/pyxel.md#older-projects-and-distribution) before upgrading a Pyxel 2 project. See [CHANGELOG.md](CHANGELOG.md) for the skill's version history.
+See the [migration notes](references/pyxel.md#move-an-older-project-to-pyxel-3) before upgrading a Pyxel 2 project. See [CHANGELOG.md](CHANGELOG.md) for the skill's version history.
 
 The 2D art workflows draw on [Agent Sprite Forge](https://github.com/0x0funky/agent-sprite-forge/tree/v0.7.0), adapted for Pyxel image banks, palette indices and tilemaps.
 

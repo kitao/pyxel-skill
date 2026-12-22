@@ -44,12 +44,12 @@ def server_parameters(tmp_path_factory):
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
     }
-    for variable in ("PYTHONPATH", "PYTHONHOME"):
+    for variable in ("PYTHONPATH", "PYTHONHOME", "PYXEL_HEADLESS_STEP"):
         env.pop(variable, None)
     uv = shutil.which("uv")
     assert uv is not None, "Install uv to run the MCP integration tests"
     installation = subprocess.run(
-        [uv, "tool", "install", "pyxel-mcp==1.3.0", "--with", "pyxel==2.9.6"],
+        [uv, "tool", "install", "pyxel-mcp==1.8.1", "--with", "pyxel==3.0.7"],
         env=env,
         capture_output=True,
         text=True,
@@ -72,7 +72,7 @@ def server_parameters(tmp_path_factory):
         text=True,
         timeout=15,
     )
-    assert installed.stdout.strip() == "1.3.0 2.9.6"
+    assert installed.stdout.strip() == "1.8.1 3.0.7"
 
     config = json.loads((ROOT / ".mcp.json").read_text())["mcpServers"]["pyxel"]
     return StdioServerParameters(
@@ -112,6 +112,7 @@ def test_bundled_server_runs_seeded_input_and_inline_capture(server_parameters):
         assert info["pyxel_mcp_version"] in SpecifierSet(requirements["pyxel-mcp"]), info
         assert info["pyxel_version"] in SpecifierSet(requirements["pyxel"]), info
 
+        assert info["default_clock"] == "step"
         request = {
             "script": str(GAME),
             "frames": 10,
@@ -135,6 +136,7 @@ def test_bundled_server_runs_seeded_input_and_inline_capture(server_parameters):
         for _ in range(2):
             response, data = await _call(session, "run", request)
             assert data["exit_status"] == "ok", data
+            assert data["clock"] == "step"
             assert data["until_met"] is True, data
             assert data["seeded"] is True, data
             assert data["frame_count"] == 4, data
@@ -210,7 +212,8 @@ def test_cube_input_state_and_rendering(server_parameters, tmp_path):
 
 
 def _documented_requests(reference, field, script=None):
-    source = (ROOT / "references" / reference).read_text()
+    path = ROOT / reference if reference == "SKILL.md" else ROOT / "references" / reference
+    source = path.read_text()
     examples = [
         json.loads(block)
         for block in re.findall(r"```json\s*\n(.*?)\n```", source, flags=re.DOTALL)
@@ -251,7 +254,7 @@ def test_documented_platformer_replay(server_parameters, example):
     _run(server_parameters, exercise)
 
 
-@pytest.mark.parametrize("example", _documented_requests("pyxel.md", "target"))
+@pytest.mark.parametrize("example", _documented_requests("sound.md", "target"))
 def test_documented_resource_audio_returns_inline_wav(server_parameters, example):
     async def exercise(session):
         resource = (await _platformer(session)).parent / "assets" / "platformer.pyxres"
@@ -438,6 +441,72 @@ def test_documented_strike_before_and_after_drawing(server_parameters):
     _run(server_parameters, exercise)
 
 
+def test_skill_request_follows_a_round_and_its_retry(server_parameters):
+    [request] = _documented_requests("SKILL.md", "inputs")
+
+    async def exercise(session):
+        response, data = await _call(session, "run", {**request, "script": str(STAR_BELL)})
+        [summary] = data["snapshots"][:1]
+        assert summary["kind"] == "changes" and not summary["warnings"]
+        assert [(e["frame"], e["values"]["score"]) for e in summary["events"]] == [
+            (36, 1), (96, 2), (156, 3), (180, 0),
+        ]
+        assert len([item for item in response.content if item.type == "image"]) == 12
+
+    _run(server_parameters, exercise)
+
+
+def test_documented_trace_matches_each_cue_to_its_event(server_parameters):
+    [request] = _documented_requests("sound.md", "trace")
+
+    async def exercise(session):
+        _, data = await _call(session, "run", {**request, "script": str(STAR_BELL)})
+        source = STAR_BELL.read_text().splitlines()
+        cues = {
+            source[point["line"] - 1].strip(): [e["frame"] for e in point["events"]]
+            for point in data["trace"]
+        }
+        assert cues == {
+            "pyxel.play(0, 1)": [36], "pyxel.play(0, 0)": [96], "pyxel.play(0, 2)": [100, 160],
+        }
+        [summary] = data["snapshots"]
+        assert [(e["frame"], e["values"]["result"]) for e in summary["events"] if e["values"]["result"]] == [
+            (36, "HIT"), (100, "OTHER SIDE"), (160, "MISS"),
+        ]
+
+    _run(server_parameters, exercise)
+
+
+def test_documented_click_reaches_the_game_once(server_parameters, tmp_path):
+    guide = (ROOT / "references/playtesting.md").read_text()
+    press, release = re.findall(r'`(\{"frame": 1\d, .*?\})`', guide)
+    script = tmp_path / "click.py"
+    script.write_text(
+        "import pyxel\n"
+        "pyxel.init(80, 80)\n"
+        "clicks = []\n"
+        "last = None\n"
+        "def update():\n"
+        "    global last\n"
+        "    if pyxel.btnp(pyxel.MOUSE_BUTTON_LEFT) or pyxel.btnp(pyxel.GAMEPAD1_BUTTON_A):\n"
+        "        last = f'{pyxel.frame_count} {pyxel.mouse_x} {pyxel.mouse_y}'\n"
+        "        clicks.append(last)\n"
+        "pyxel.run(update, lambda: pyxel.cls(0))\n"
+    )
+
+    async def exercise(session):
+        _, data = await _call(session, "run", {
+            "script": str(script), "frames": 30,
+            "inputs": [json.loads(press), json.loads(release), {"frame": 20, "buttons": ["GAMEPAD1_BUTTON_A"]}],
+            "snapshots": [{"kind": "changes", "on": ["last"]}],
+        })
+        [summary] = data["snapshots"]
+        assert [e["frame"] for e in summary["events"]] == [10, 20]
+        assert summary["events"][0]["values"]["last"].endswith("40 60")
+
+    _run(server_parameters, exercise)
+
+
 def test_star_bell_press_window_and_wrong_side(server_parameters):
     async def exercise(session):
         for frame, key, expected in (
@@ -483,7 +552,7 @@ def test_star_bell_play_through_and_retry(server_parameters, tmp_path):
             ],
             "snapshots": [
                 {"kind": "state", "frames": frames, "attrs": ["score", "result", "swing", "done"]},
-                {"kind": "screen_grid", "frames": [0, 32, 36, 92, 180], "bbox": [54, 45, 36, 23]},
+                {"kind": "screen_grid", "frames": [0, 31, 32, 36, 91, 92, 180], "bbox": [54, 45, 36, 23]},
                 {"kind": "screen_image", "frames": previews, "inline": True},
                 *extra,
             ],
@@ -494,12 +563,18 @@ def test_star_bell_play_through_and_retry(server_parameters, tmp_path):
         assert rows[32]["swing"] == 0 and rows[44]["swing"] is None
         assert rows[179]["done"] and rows[179]["result"] == "HIT"
         assert rows[0] == rows[180] and grids[0] == grids[180]
-        for frame, x in ((32, 81), (92, 62)):
-            # Read from each arrow tip inward. One blue pixel separates the
-            # white marker from the gold star, even in the mirrored pose.
-            row = grids[frame][52 - 45]
+        for frame, x in ((31, 81), (32, 81), (91, 62), (92, 62)):
+            # Before the press as well as on it, the actor must leave both
+            # white arrows and both ends of the timing window in view.
+            def color(dx, dy):
+                return grids[frame][52 + dy - 45][x + dx - 54]
+
             for side in (-1, 1):
-                assert [row[x - 54 + side * d] for d in (5, 4, 3, 0)] == [7, 5, 10, 7]
+                assert [color(side * d, dy) for d, dy in ((6, -1), (5, 0), (6, 1))] == [7] * 3, frame
+                assert [color(side * d, dy) for dy in (-6, 6) for d in (5, 6, 7)] == [6] * 6, frame
+                if frame in (32, 92):
+                    # One blue pixel separates each arrow from the gold star.
+                    assert [color(side * d, 0) for d in (4, 3)] == [5, 10]
         assert grids[36][60 - 45][84 - 54] == 10  # First spark at contact
 
         stills = {s["frame"]: s["path"] for s in data["snapshots"] if s["kind"] == "screen_image"}
@@ -536,22 +611,41 @@ def test_star_bell_play_through_and_retry(server_parameters, tmp_path):
     _run(server_parameters, exercise)
 
 
-def test_star_bell_retry_during_recovery_requires_a_fresh_press(server_parameters):
+def test_star_bell_allows_one_swing_per_star(server_parameters):
     async def exercise(session):
-        for retry in (False, True):
-            inputs = [{"frame": 21, "buttons": ["KEY_RIGHT"]}]
-            if retry:
-                inputs += [{"frame": 22, "buttons": []}, {"frame": 32, "buttons": ["KEY_RIGHT"]}]
-            _, data = await _call(session, "run", {
-                "script": str(STAR_BELL), "frames": 44, "inputs": inputs,
-                "snapshots": [{"kind": "state", "frames": [31, 32, 40],
-                               "attrs": ["score", "swing", "result"]}],
-            })
-            before, press, after = [s["values"] for s in data["snapshots"]]
-            assert before["swing"] == 10
-            assert press["swing"] == (0 if retry else 11)
-            assert after["score"] == int(retry)
-            assert after["result"] == ("HIT" if retry else "EARLY")
+        _, data = await _call(session, "run", {
+            "script": str(STAR_BELL), "frames": 101,
+            "inputs": [
+                {"frame": 21, "buttons": ["KEY_RIGHT"]},
+                {"frame": 22, "buttons": []},
+                {"frame": 32, "buttons": ["KEY_RIGHT"]},
+                {"frame": 33, "buttons": []},
+                {"frame": 92, "buttons": ["KEY_LEFT"]},
+            ],
+            "snapshots": [{"kind": "state", "frames": [31, 32, 40, 96],
+                           "attrs": ["score", "swing", "result"]}],
+        })
+        before, press, after, next_star = [s["values"] for s in data["snapshots"]]
+        assert (before["swing"], press["swing"]) == (10, 11)
+        assert (after["score"], after["result"]) == (0, "EARLY")
+        assert (next_star["score"], next_star["result"]) == (1, "HIT")
+
+    _run(server_parameters, exercise)
+
+
+def test_mashing_does_not_beat_star_bell(server_parameters):
+    async def exercise(session):
+        for keys in (["KEY_RIGHT"], ["KEY_RIGHT", "KEY_LEFT"]):
+            for period in (2, 4, 8):
+                inputs = []
+                for i, frame in enumerate(range(0, 179, period)):
+                    inputs.append({"frame": frame, "buttons": [keys[i % len(keys)]]})
+                    inputs.append({"frame": frame + 1, "buttons": []})
+                _, data = await _call(session, "run", {
+                    "script": str(STAR_BELL), "frames": 180, "inputs": inputs,
+                    "snapshots": [{"kind": "state", "frame": "end", "attrs": ["score", "done"]}],
+                })
+                assert data["snapshots"][0]["values"] == {"score": 0, "done": True}
 
     _run(server_parameters, exercise)
 
