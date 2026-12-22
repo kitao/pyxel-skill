@@ -2,7 +2,7 @@
   "mcpServers": {
     "pyxel": {
       "command": "uvx",
-      "args": ["--from", "pyxel-mcp>=1.8.2", "pyxel-mcp"]
+      "args": ["--from", "pyxel-mcp>=1.7.0", "pyxel-mcp"]
     }
   }
 }

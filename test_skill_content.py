@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -50,11 +51,10 @@ def test_bundled_command_matches_documented_requirement():
     skill = read_properties(ROOT)
     config = json.loads((ROOT / ".mcp.json").read_text())
     server = config["mcpServers"]["pyxel"]
-    requirement = f"pyxel-mcp{skill.metadata['pyxel-mcp']}"
-    command = ["uvx", "--from", requirement, "pyxel-mcp"]
+    command = ["uvx", "--from", f"pyxel-mcp{skill.metadata['pyxel-mcp']}", "pyxel-mcp"]
     assert [server["command"], *server["args"]] == command
     for name in ("SKILL.md", "README.md"):
-        assert f'uvx --from "{requirement}" pyxel-mcp' in (ROOT / name).read_text(), name
+        assert shlex.join(command) in (ROOT / name).read_text(), name
 
 
 def test_marketplace_resolves_to_the_plugin():

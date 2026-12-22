@@ -1,9 +1,5 @@
 # Change Log
 
-## 1.7.1
-
-- Use pyxel-mcp 1.8.2 or later for fast headless playtests with frame-synced audio. Local games can keep their own Pyxel version.
-
 ## 1.7.0
 
 - Compare silhouette, line weight, lighting and material at native size with a three-stage pixel art study

@@ -27,11 +27,11 @@ Check `until_met`, the position and the PNG. Replay with `inputs: []`. The playe
 
 ## Schedule the input
 
-- Each run starts fresh at frame 0. To extend a route, replay the schedule with a larger budget. Use the same `random_seed` (0–4294967295) for Python's `random`, Pyxel's `rndi` and `rndf`, and `pyxel.noise`. A game can set its own seeds. Independent generators, wall time and external data can still vary.
+- Each run starts fresh at frame 0. To extend a route, replay the schedule with a larger budget. Use the same `random_seed` (0–4294967295) for Python's `random` and Pyxel's `rndi` and `rndf`. Starting with pyxel-mcp 1.8.1 it also seeds `pyxel.noise`. On 1.7.0 or 1.8.0, set `pyxel.nseed(7)` before the first noise sample in a test copy. A game can set its own seeds. Independent generators, wall time and external data can still vary.
 - A `buttons` list replaces the held set. Jump while walking with `["KEY_RIGHT","KEY_SPACE"]`, then send `["KEY_RIGHT"]` to release Space. Use `[]` to release everything. A new press needs a release between attempts. Axes also persist until replaced.
 - Mouse position persists. Wheel deltas, text and dropped files apply for one frame. Combine simultaneous inputs in one entry.
 - With callbacks, inspect completed update/draw pairs. A manual `flip()` presents a frame and `show()` retains a static image. If the game exits before the scheduled press, the input cannot explain that outcome. Check the completed frame count and any interrupted frame.
-- The bundled server defaults to `clock: "step"`. Audio advances at the game's FPS without waiting between frames. For code that waits on audio or elapsed time between frames, use `realtime: true` where supported. In real time, allow more than frames divided by game FPS in `timeout` seconds, including setup.
+- With `clock: "realtime"`, allow more than frames divided by game FPS in `timeout` seconds, including setup. For code that waits on audio or elapsed time between frames, use `realtime: true` where supported.
 
 ## Compare nearby attempts
 
@@ -58,9 +58,9 @@ Try the same press after a mistake. Press Right at 21, release at 22 and press a
 
 To check the entire round, press Right, Left and Right at 32, 92 and 152. Run through frame 179 to see the final score. Try R at 180 and inspect the next attempt. A final score of zero alone cannot distinguish a successful reset from a game that never awarded points.
 
-Request `state` at frames 0, 36, 96, 156, 179 and 180, or trace the award and reset lines. Expect scores 0, 1, 2, 3, 3 and 0.
+On pyxel-mcp 1.7.0, request `state` at frames 0, 36, 96, 156, 179 and 180, or trace the award and reset lines. Expect scores 0, 1, 2, 3, 3 and 0.
 
-To find the changes without choosing frames, try `{"kind":"changes","on":["score"],"attrs":["result"],"inline":true}` on the same route without `until`. Allow 182 frames to see the frame after the reset. Compare `before` with `values` in each event and match its frame to the summary's `images`. Check `unavailable_frames` for gaps and `omitted` for events beyond the limit. Watch a value that changes at the event. A timer that advances every frame spends the available samples immediately.
+If the server lists the `changes` snapshot kind, try `{"kind":"changes","on":["score"],"attrs":["result"],"inline":true}` on the same route without `until`. Allow 182 frames to see the frame after the reset. Compare `before` with `values` in each event and match its frame to the summary's `images`. Check `unavailable_frames` for gaps and `omitted` for events beyond the limit. Watch a value that changes at the event. A timer that advances every frame spends the available samples immediately.
 
 ## See what happened before drawing
 
