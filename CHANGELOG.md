@@ -1,5 +1,13 @@
 # Change Log
 
+## 1.7.2
+
+- Add sound channels for effects when the music needs all four
+- Tune a platformer's jump and moving platforms, and keep the player steady on a scrolling screen
+- Play a whole round with a bot that reads the game and reacts with a delay
+- Check that holding fire or mashing jump does not beat careful play
+- Find the license terms inside a BDF font
+
 ## 1.7.1
 
 - Use pyxel-mcp 1.8.2 or later for fast headless playtests with frame-synced audio. Local games can keep their own Pyxel version.

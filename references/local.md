@@ -25,6 +25,40 @@ To adapt this check, separate initialization from the call to `pyxel.run`. Initi
 
 Star Bell uses its own round timer, so `game.reset()` starts the second attempt. For a game that uses `pyxel.frame_count` or other global state, replay each case in a fresh process. Fix any generators the game uses, including `random.seed`, `pyxel.rseed` and `pyxel.nseed` for noise. A headless check leaves input feel, real playback and target-device performance to verify in play.
 
+## Play a whole round with a bot
+
+A fixed input schedule stops matching once the game is retuned. For a longer route, let a loop read the game and choose the buttons. Show it what was on screen a few updates ago, because a bot without a delay reacts faster than any player. Save this one in a scratch folder and run it with the skill's `examples` folder on `PYTHONPATH`.
+
+```python
+from collections import deque
+import os
+
+import pyxel
+from star_bell import BEAT, Game
+
+os.environ.setdefault("PYXEL_HEADLESS_STEP", "1")
+KEYS = {-1: pyxel.KEY_LEFT, 1: pyxel.KEY_RIGHT}
+game = Game(headless=True)
+
+for delay in (0, 3, 4):
+    game.reset()
+    seen = deque(maxlen=delay + 1)
+    while not game.done:
+        if len(seen) > delay:
+            side, age = seen[0]
+            pyxel.set_btn(KEYS[side], age == 31)
+        game.update()
+        game.draw()
+        pyxel.flip()
+        seen.append((game.side, game.time % BEAT))
+    print(delay, game.score)
+```
+
+It catches all three stars with a delay of 0 or 3 and none with 4, where every press falls just outside the timing window. In your own game, try several delays and add a few wrong presses. A bot can read exact positions, so its result is a rough guide to difficulty.
+
+- Create the game once and reset it between attempts. A second `pyxel.init` in the same process fails.
+- Call `pyxel.flip()` on every tick. Without it, `btnp` reports a new press on each update while the key is held.
+
 ## Inspect a resource
 
 For a `.pyxres` file, save this script in a scratch folder. Run it with `python inspect_tile.py /absolute/path/to/platformer.pyxres` using the file in Pyxel's `examples/assets`. It reads the first tile of row 17, then checks its top-left pixel in the source image.

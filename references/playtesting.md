@@ -43,7 +43,7 @@ Check `until_met`, the position and the PNG. Replay with `inputs: []`. The playe
 
 ## Schedule the input
 
-- Each run starts fresh at frame 0. To extend a route, replay the schedule with a larger budget. Use the same `random_seed` (0–4294967295) for Python's `random`, Pyxel's `rndi` and `rndf`, and `pyxel.noise`. A game can set its own seeds. Independent generators, wall time and external data can still vary.
+- Each run starts fresh at frame 0. To extend a route, replay the schedule with a larger budget. For a route that has to react to the game, [write a bot](local.md#play-a-whole-round-with-a-bot). Use the same `random_seed` (0–4294967295) for Python's `random`, Pyxel's `rndi` and `rndf`, and `pyxel.noise`. A game can set its own seeds. Independent generators, wall time and external data can still vary.
 - A `buttons` list replaces the held set. Jump while walking with `["KEY_RIGHT","KEY_SPACE"]`, then send `["KEY_RIGHT"]` to release Space. Use `[]` to release everything. A new press needs a release between attempts. Axes also persist until replaced.
 - Mouse buttons and gamepad buttons go in the same `buttons` list. For a click, send `{"frame": 10, "mouse_pos": [40, 60], "buttons": ["MOUSE_BUTTON_LEFT"]}` and `{"frame": 11, "buttons": []}`. For a game that supports touch or a gamepad, replay the route once with `GAMEPAD1_BUTTON_*` names.
 - Mouse position persists. Wheel deltas, text and dropped files apply for one frame. Combine simultaneous inputs in one entry.

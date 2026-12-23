@@ -6,7 +6,7 @@ Choose an encounter that lets the player use the requested mechanic and see its 
 
 Set the logical resolution and sprite size together. When a hazard requires a timed response, divide the gap to the player at first sight by the closing speed in pixels per update. Play that interval at the game's configured FPS. Adjust the approach distance, speed, or warning cue if the player must act before they can read the threat.
 
-For a new game, give the player a reason to make a different choice on the next attempt. A parcel crossing a busy street might be safe on a long route and faster through a gap in traffic. Play both. If waiting always wins or one route has no advantage, change the placement, timing or reward that creates that outcome. In a timing game, play one round that presses as early and as often as the game accepts. If it scores close to careful play, the cue has nothing to teach. [Star Bell](../examples/star_bell.py) allows one swing per star for this reason. Vary the next encounter by changing one of those relationships while keeping the learned controls useful.
+For a new game, give the player a reason to make a different choice on the next attempt. A parcel crossing a busy street might be safe on a long route and faster through a gap in traffic. Play both. If waiting always wins or one route has no advantage, change the placement, timing or reward that creates that outcome. Then play one round without paying attention. In a timing game, press as early and as often as the game accepts. In a platformer, hold forward and mash jump. In a shooter, hold fire and stay put. If that does nearly as well as careful play, the cues have nothing to teach. [Star Bell](../examples/star_bell.py) allows one swing per star for this reason. Vary the next encounter by changing one of those relationships while keeping the learned controls useful.
 
 ## Put the cue where the decision happens
 
@@ -27,6 +27,20 @@ In this 144×88 stop, the station window and timber frame read as separate shape
 When showing gameplay footage, look at the approach, the moment of interaction and the view left on screen afterward at the same integer zoom. A well-drawn starting view can scroll away to reveal repeated silhouettes or an unfinished stretch of terrain. Compare these frames with the project's accepted artwork and revise the weakest view before recording the sequence.
 
 Place the HUD where it can coexist with the action. If the camera scrolls, follow the player's gaze on a reversal. Keep upcoming landing space in view and ease out the old lead so the camera doesn't snap ahead of the new direction. Check the HUD while the world is moving. If the objective changes, show the next meaningful action at the moment it becomes available.
+
+## Tune a platformer's jump
+
+Players press a little late at an edge and a little early before landing. Accept a jump for about 0.1 second after the ground ends, and remember an early press for about as long. That is six updates at 60 FPS. Cut the rise when the button is released so that a tap gives a short hop. Fall faster than you rise. [Schedule a press](playtesting.md#schedule-the-input) just past the edge, one just before landing, a tap and a hold, and compare the four jumps.
+
+Move platforms by whole pixels. Carry the rider by the same amount before applying the rider's own movement. If the platform and the rider keep separate fractions, they round on different updates and the rider shivers by a pixel. The same happens between the player and the camera. Round the player's position once, then use that number for both:
+
+```python
+px = round(player_x)
+pyxel.camera(px - 60, 0)
+pyxel.blt(px, player_y, 0, 0, 0, 16, 16, 2)
+```
+
+Calling `round` for the camera alone is not enough. Python rounds 0.5 to 0 and Pyxel draws it at 1.
 
 ## Tune feedback in play
 

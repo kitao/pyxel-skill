@@ -36,6 +36,10 @@ def _game_runner(tmp_path):
     return game
 
 
+def _python_blocks(reference):
+    return re.findall(r"```python\n(.*?)\n```", (ROOT / "references" / reference).read_text(), re.S)
+
+
 def test_local_guide_without_server(tmp_path):
     game = _game_runner(tmp_path)
     game(
@@ -45,7 +49,7 @@ def test_local_guide_without_server(tmp_path):
         "p = Path(pyxel.__file__).parent / 'examples/assets/platformer.pyxres'; "
         "shutil.copy(p, 'platformer.pyxres')",
     )
-    [sample] = re.findall(r"```python\n(.*?)\n```", (ROOT / "references/local.md").read_text(), re.S)
+    [sample] = [code for code in _python_blocks("local.md") if "tilemaps" in code]
     script = tmp_path / "inspect_tile.py"
     script.write_text(sample)
     assert game(str(script), "platformer.pyxres") == "0 0 7 0 000000"
@@ -66,8 +70,7 @@ def test_local_guide_without_server(tmp_path):
 
 
 def test_sound_guide_keeps_the_music_going(tmp_path):
-    guide = (ROOT / "references/sound.md").read_text()
-    borrow, effects, music = re.findall(r"```python\n(.*?)\n```", guide, re.S)
+    channels, borrow, effects, music = _python_blocks("sound.md")
     script = tmp_path / "sound_guide.py"
     script.write_text(f"""
 import pyxel
@@ -91,6 +94,17 @@ def documented():
     exec({borrow!r})
 assert after_effect(documented) == [True, True, True, False]
 assert after_effect(lambda: pyxel.play(2, JUMP)) == [True, True, False, False]
+
+assert len(pyxel.channels) == 4 and pyxel.channels[0].gain == 0.125
+{channels}
+assert len(pyxel.channels) == 6 and pyxel.channels[5].gain == 0.125
+pyxel.sounds[1].set("c3c3", "t", "7", "n", 120)
+pyxel.playm(0, loop=True)
+pyxel.play(4, 1)
+pyxel.play(5, 1)
+for _ in range(10):
+    pyxel.flip()
+assert [pyxel.play_pos(ch) is not None for ch in range(6)] == [True, True, True, False, True, True]
 print("ok")
 """)
     assert _game_runner(tmp_path)(str(script)) == "ok"
@@ -175,3 +189,63 @@ for name in ("up", "right", "forward"):
 print("ok")
 """)
     assert _game_runner(tmp_path)(str(script)) == "ok"
+
+
+def test_delayed_bot_finds_the_edge_of_the_timing_window(tmp_path):
+    [bot] = [code for code in _python_blocks("local.md") if "deque" in code]
+    script = tmp_path / "bot.py"
+    script.write_text(f"import sys; sys.path.insert(0, {str(ROOT / 'examples')!r})\n{bot}")
+    assert _game_runner(tmp_path)(str(script)).splitlines() == ["0 3", "3 3", "4 0"]
+
+
+def test_headless_loop_needs_flip_and_a_single_init(tmp_path):
+    script = tmp_path / "loop.py"
+    script.write_text("""
+import pyxel
+
+pyxel.init(8, 8, headless=True)
+
+def presses(flip):
+    pyxel.set_btn(pyxel.KEY_SPACE, True)
+    count = 0
+    for _ in range(5):
+        count += pyxel.btnp(pyxel.KEY_SPACE)
+        if flip:
+            pyxel.flip()
+    pyxel.set_btn(pyxel.KEY_SPACE, False)
+    pyxel.flip()
+    return count
+
+print(presses(True), presses(False))
+try:
+    pyxel.init(8, 8, headless=True)
+except BaseException:
+    print("rejected")
+""")
+    assert _game_runner(tmp_path)(str(script)).splitlines() == ["1 5", "rejected"]
+
+
+def test_design_guide_keeps_the_player_steady_on_screen(tmp_path):
+    [documented] = [code for code in _python_blocks("design.md") if "pyxel.camera" in code]
+    # Rounding for the camera alone leaves Pyxel to round the sprite its own way.
+    separate = documented.replace("blt(px,", "blt(player_x,")
+    assert separate != documented
+    script = tmp_path / "steady.py"
+    script.write_text(f"""
+import pyxel
+
+pyxel.init(80, 16, headless=True)
+pyxel.images[0].rect(0, 0, 16, 16, 7)
+player_y = 0
+
+for code in ({documented!r}, {separate!r}):
+    seen = set()
+    for step in range(1, 61):
+        player_x = step * 1.5
+        pyxel.cls(0)
+        exec(code)
+        pyxel.camera()
+        seen.add(next(x for x in range(80) if pyxel.pget(x, 8) == 7))
+    print(sorted(seen))
+""")
+    assert _game_runner(tmp_path)(str(script)).splitlines() == ["[60]", "[60, 61]"]

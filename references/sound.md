@@ -2,9 +2,16 @@
 
 ## Give each part a channel
 
-Pyxel has four channels, and a channel plays one sound at a time. Decide which channels carry the music and which are left for effects before writing either.
+A channel plays one sound at a time, and Pyxel starts with four. Decide which channels carry the music and which are left for effects before writing either. Three parts of music on 0 to 2 with effects on 3 suits many games. When the music needs all four, or two effects should overlap, add channels during setup:
 
-An effect played on a music channel ends that part. The other parts carry on without it, even with `loop=True`. Keep a channel free, or pass `resume=True` so the interrupted part returns in time with the others:
+```python
+for _ in range(2):
+    pyxel.channels.append(pyxel.Channel())  # 4 and 5, for effects
+```
+
+Each channel starts with a `gain` of 0.125. Keep the total for channels that sound together at or below 1.0 to avoid clipping. The bundled `14_synthesizer` builds a larger set.
+
+An effect played on a music channel ends that part. The other parts carry on without it, even with `loop=True`. Use a free channel, or pass `resume=True` so the interrupted part returns in time with the others:
 
 ```python
 pyxel.play(3, JUMP)               # channel 3 is reserved for effects

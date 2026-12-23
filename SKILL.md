@@ -3,7 +3,7 @@ name: pyxel
 description: Create, debug, and playtest Python games made with Pyxel, including Pyxel Cube 3D. Use for game design, controls, timing, sound, pixel-art sprites, animation, effects, backgrounds, tilesets, .pyxres assets, and GLB models and motions in Cube.
 license: MIT
 metadata:
-  version: "1.7.1"
+  version: "1.7.2"
   python: ">=3.11"
   pyxel-mcp: ">=1.8.2"
   pyxel: ">=3.0.3"
@@ -27,7 +27,7 @@ Use the project's palette or Pyxel's standard 16 colors unless the user asks oth
 
 Check the game's own dependency before adopting a new API. Run its tests in that environment.
 
-**With Python and Pyxel alone**, use the [local guide](references/local.md) for installed declarations, examples and a bounded headless replay. The [working check](examples/check_star_bell.py) sends real button edges, tests the score and saves the frames and sprite sheet for review.
+**With Python and Pyxel alone**, use the [local guide](references/local.md) for installed declarations, examples, a bounded headless replay and a bot that reads the game as it plays. The [working check](examples/check_star_bell.py) sends real button edges, tests the score and saves the frames and sprite sheet for review.
 
 **With pyxel-mcp**, use `pyxel_info` to check the server and Pyxel versions and find bundled examples. The bundled command is `uvx --from "pyxel-mcp>=1.8.2" pyxel-mcp`. It installs Pyxel 3.0.8 or later in the server's own environment. A game that imports another package needs it there too. Add `--with <package>` to the server command and restart the client.
 
